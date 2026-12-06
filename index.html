@@ -3530,7 +3530,7 @@ function renderSeasonCalendar() {
       const time = value ? new Date(value).getTime() : NaN;
       return Number.isFinite(time) ? time : -Infinity;
     };
-    return getDate(b) - getDate(a);
+    return getDate(a) - getDate(b);
   });
 
   container.innerHTML = calendarRaces.map(race => {
