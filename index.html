@@ -6303,7 +6303,7 @@ function exportChampionshipCsv() {
     ...scoredRaces.map(r => raceMap.get(r.raceId).has(row.playerId) ? raceMap.get(r.raceId).get(row.playerId) : "")
   ]);
   const csvCell = value => '"' + String(value ?? "").replace(/"/g, '""') + '"';
-  const csv = "\\uFEFF" + [headers, ...records].map(record => record.map(csvCell).join(",")).join("\\r\\n");
+  const csv = "\uFEFF" + [headers, ...records].map(record => record.map(csvCell).join(",")).join("\r\n");
   const blob = new Blob([csv], {type:"text/csv;charset=utf-8"});
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
