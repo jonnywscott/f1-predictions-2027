@@ -2095,6 +2095,31 @@ body.dark-mode .profile-performance-item strong,body.dark-mode .profile-achievem
 @media(max-width:800px){.profile-performance-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:560px){.head-to-head-summary{grid-template-columns:1fr}.head-to-head-versus{text-align:center}.head-to-head-controls select{width:100%}.head-to-head-record{gap:7px}.head-to-head-record>div{padding:10px 5px}}
 
+
+/* Grand Prix weekend experience — Phase 3 */
+.weekend-overview-grid{grid-template-columns:1.15fr .85fr}
+.weekend-status-pill{display:inline-flex;padding:7px 11px;border-radius:999px;background:rgba(225,6,0,.12);color:var(--f1-red);font-size:10px;font-weight:900;letter-spacing:.08em;text-transform:uppercase}
+.weekend-status-pill.completed{background:rgba(22,163,74,.12);color:#16a34a}
+.weekend-status-pill.live{background:rgba(234,179,8,.13);color:#d49a00}
+.weekend-predict-button{margin-top:16px}
+.weekend-session-list{display:grid;gap:0}
+.weekend-session{display:grid;grid-template-columns:14px minmax(0,1fr) auto;align-items:center;gap:11px;padding:13px 0;border-bottom:1px solid var(--line)}
+.weekend-session:last-child{border-bottom:0}
+.weekend-session-dot{width:9px;height:9px;border-radius:50%;background:var(--muted);box-shadow:0 0 0 4px var(--soft)}
+.weekend-session.done .weekend-session-dot{background:#16a34a}
+.weekend-session div{display:grid;gap:4px}
+.weekend-session strong{font-size:13px}
+.weekend-session small,.weekend-session em{font-size:10px;color:var(--muted);font-style:normal}
+.weekend-session em{font-weight:800}
+.weekend-entry-stat{display:flex;justify-content:space-between;gap:12px;padding:14px 0;border-bottom:1px solid var(--line);font-size:12px}
+.weekend-entry-stat span{color:var(--muted)}
+.weekend-entry-stat strong{font-size:12px;text-align:right}
+.weekend-status-card>.secondary-button{margin-top:16px}
+body.dark-mode .weekend-session{border-color:#30333a}
+body.dark-mode .weekend-session strong,body.dark-mode .weekend-entry-stat strong{color:#f4f5f7}
+@media(max-width:800px){.weekend-overview-grid{grid-template-columns:1fr}}
+@media(max-width:560px){.weekend-session{grid-template-columns:12px minmax(0,1fr);gap:9px}.weekend-session em{grid-column:2}}
+
 </style>
 
 </head>
@@ -3406,17 +3431,8 @@ function changeRace() {
 function openRace(raceId) {
   const race = races.find(r => r.raceId === raceId);
   if (!race) return;
-
-  if (isRaceOccurred(race)) {
-    renderRaceDetail(race);
-    showPage('raceDetail');
-    return;
-  }
-
-  currentRace = race;
-  currentTab = 'qualifying';
-  showPage('predictions');
-  renderRace();
+  renderRaceDetail(race);
+  showPage('raceDetail');
 }
 
 function renderSeasonCalendar() {
@@ -5653,21 +5669,49 @@ function renderRaceDetail(race) {
   const sprintPrediction = getSavedOrderForRace(race.raceId, 'sprintQualifying');
   const officialRace = result && result.results ? result.results.filter(r => Number.isInteger(Number(r.racePosition)) && Number(r.racePosition) > 0).sort((a,b) => Number(a.racePosition)-Number(b.racePosition)) : [];
   const officialQuali = result && result.results ? result.results.filter(r => Number.isInteger(Number(r.qualifyingPosition)) && Number(r.qualifyingPosition) > 0).sort((a,b) => Number(a.qualifyingPosition)-Number(b.qualifyingPosition)) : [];
+  const officialSprintQuali = result && result.results ? result.results.filter(r => Number.isInteger(Number(r.sprintQualifyingPosition)) && Number(r.sprintQualifyingPosition) > 0).sort((a,b) => Number(a.sprintQualifyingPosition)-Number(b.sprintQualifyingPosition)) : [];
+  const officialSprint = result && result.results ? result.results.filter(r => Number.isInteger(Number(r.sprintPosition)) && Number(r.sprintPosition) > 0).sort((a,b) => Number(a.sprintPosition)-Number(b.sprintPosition)) : [];
+  const status = getRaceStatus(race);
+  const isUpcoming = status !== 'completed';
+  const sessions = [
+    ['Practice / weekend opens', null],
+    ...(isTrue(race.sprint) ? [['Sprint qualifying',race.sprintQualifyingStart],['Sprint',race.sprintStart]] : []),
+    ['Qualifying',race.qualifyingStart],
+    ['Grand Prix',race.raceStart]
+  ].filter(([,date])=>date || (isTrue(race.sprint) && !date));
+  const scheduleHtml = sessions.map(([name,date])=>{
+    const time=date?new Date(date).getTime():NaN;
+    const done=Number.isFinite(time)&&Date.now()>time;
+    return '<div class="weekend-session '+(done?'done':'')+'"><span class="weekend-session-dot"></span><div><strong>'+name+'</strong><small>'+(date?formatDate(date,true):'Schedule to be confirmed')+'</small></div><em>'+(done?'Started':'Scheduled')+'</em></div>';
+  }).join('');
 
   title.textContent = race.race || 'Race Weekend';
   subtitle.textContent = `${formatRaceRange(race)} · ${race.location || 'Location TBC'}${isTrue(race.sprint) ? ' · Sprint weekend' : ''}`;
 
   const scoreValue = raceScore ? Number(raceScore.totalPoints || 0) : 0;
   const predictionList = qualifyingPrediction.length ? qualifyingPrediction : [];
+  const sessionStatus = status === 'completed' ? 'Weekend complete' : status === 'live' ? 'Race weekend underway' : 'Upcoming Grand Prix';
+  const roundNumber = races.findIndex(r=>r.raceId===race.raceId)+1;
 
   content.innerHTML = `
     <div class="race-detail-hero card">
-      <div>
-        <div class="eyebrow">YOUR WEEKEND</div>
+      <div class="race-detail-copy">
+        <div class="eyebrow">ROUND ${String(roundNumber).padStart(2,'0')} · ${isTrue(race.sprint)?'SPRINT WEEKEND':'GRAND PRIX'}</div>
         <h2>${escapeHtml(race.race)}</h2>
-        <p>${isRaceOccurred(race) ? 'This race has finished. Your predictions and the official results are shown below.' : 'This race is not yet complete.'}</p>
+        <p>${escapeHtml(race.location || 'Circuit location to be confirmed')} · ${escapeHtml(formatRaceRange(race))}</p>
+        <span class="weekend-status-pill ${status}">${sessionStatus}</span>
+        ${isUpcoming?'<button class="primary-button weekend-predict-button" onclick="openRacePredictions(\''+escapeAttr(race.raceId)+'\')">Make your predictions →</button>':''}
       </div>
-      <div class="race-detail-score"><span>Points</span><strong>${scoreValue}</strong></div>
+      <div class="race-detail-score"><span>Your weekend points</span><strong>${scoreValue}</strong><small>${raceScore?'Scored':'Not yet scored'}</small></div>
+    </div>
+    <div class="race-detail-grid weekend-overview-grid">
+      <div class="card weekend-schedule-card"><div class="section-heading-row"><div><div class="section-kicker">THE SCHEDULE</div><h2>Race weekend</h2></div></div><div class="weekend-session-list">${scheduleHtml}</div></div>
+      <div class="card weekend-status-card"><div class="section-heading-row"><div><div class="section-kicker">YOUR ENTRY</div><h2>Prediction status</h2></div></div>
+        <div class="weekend-entry-stat"><span>Qualifying prediction</span><strong>${qualifyingPrediction.length===drivers.length?'Submitted':'Not submitted'}</strong></div>
+        ${isTrue(race.sprint)?'<div class="weekend-entry-stat"><span>Sprint prediction</span><strong>'+(sprintPrediction.length===drivers.length?'Submitted':'Not submitted')+'</strong></div>':''}
+        <div class="weekend-entry-stat"><span>Weekend score</span><strong>${raceScore?scoreValue+' points':'Pending'}</strong></div>
+        ${isUpcoming?'<button class="secondary-button" onclick="openRacePredictions(\''+escapeAttr(race.raceId)+'\')">Edit predictions</button>':''}
+      </div>
     </div>
 
     <div class="race-detail-grid">
@@ -5687,7 +5731,18 @@ function renderRaceDetail(race) {
         <div class="section-heading-row"><div><div class="section-kicker">OFFICIAL RESULT</div><h2>Race</h2></div></div>
         ${renderRaceDetailList(officialRace, officialRace.length ? '' : 'Official race results have not been added yet.', 'racePosition')}
       </div>
+      ${isTrue(race.sprint)?'<div class="card"><div class="section-heading-row"><div><div class="section-kicker">OFFICIAL RESULT</div><h2>Sprint</h2></div></div>'+renderRaceDetailList(officialSprint,officialSprint.length?'':'Sprint results have not been added yet.','sprintPosition')+'</div>':''}
+      ${isTrue(race.sprint)?'<div class="card"><div class="section-heading-row"><div><div class="section-kicker">OFFICIAL RESULT</div><h2>Sprint qualifying</h2></div></div>'+renderRaceDetailList(officialSprintQuali,officialSprintQuali.length?'':'Sprint qualifying results have not been added yet.','sprintQualifyingPosition')+'</div>':''}
     </div>`;
+}
+
+function openRacePredictions(raceId) {
+  const race=races.find(r=>r.raceId===raceId);
+  if(!race || isRaceOccurred(race)) return;
+  currentRace=race;
+  currentTab='qualifying';
+  showPage('predictions');
+  renderRace();
 }
 
 function getSavedOrderForRace(raceId, type) {
