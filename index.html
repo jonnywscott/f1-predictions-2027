@@ -2216,6 +2216,17 @@ body.dark-mode .weekend-session strong,body.dark-mode .weekend-entry-stat strong
 .export-button:hover{background:var(--f1-red);border-color:var(--f1-red)}
 @media(max-width:560px){.leaderboard-page-heading{align-items:flex-start;flex-direction:column}.export-button{width:100%}}
 
+
+.points-breakdown-card{margin-top:16px}
+.breakdown-total{font-size:19px;font-weight:900}
+.points-breakdown-list{display:grid;gap:14px}
+.points-breakdown-label{display:flex;justify-content:space-between;gap:12px;margin-bottom:7px;font-size:12px}
+.points-breakdown-label b{font-variant-numeric:tabular-nums}
+.points-breakdown-track{height:9px;overflow:hidden;background:var(--surface);border-radius:99px}
+.points-breakdown-track span{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,var(--f1-red),#ff7772)}
+.points-breakdown-footer{display:flex;gap:20px;flex-wrap:wrap;margin-top:17px;padding-top:13px;border-top:1px solid var(--line);color:var(--muted);font-size:12px}
+.points-breakdown-footer strong{color:var(--ink);margin-left:4px}
+
 </style>
 
 </head>
@@ -6387,7 +6398,38 @@ function renderStatsPage() {
       ${myScores.map(score=>{const race=races.find(r=>r.raceId===score.raceId);return `<tr><td><strong>${escapeHtml(race?race.race:score.raceId)}</strong></td><td class="number">${score.qualifyingPoints??0}</td><td class="number">${score.sprintQualifyingPoints??0}</td><td class="number">${score.sprintPoints??0}</td><td class="number">${score.racePoints??0}</td><td class="number"><strong>${score.totalPoints??0}</strong></td></tr>`;}).join('')}
       </tbody></table></div>
     </div>`;
+  renderPersonalPointsBreakdown();
   populateHeadToHead();
+}
+
+function renderPersonalPointsBreakdown() {
+  const container = document.getElementById("statsContent");
+  if (!container || !currentUser) return;
+  const mine = scores.filter(s => s.playerId === currentUser.playerId);
+  if (!mine.length) return;
+  const categories = [
+    {key:"qualifyingPoints", label:"Qualifying"},
+    {key:"sprintQualifyingPoints", label:"Sprint qualifying"},
+    {key:"sprintPoints", label:"Sprint"},
+    {key:"racePoints", label:"Grand Prix"}
+  ];
+  const totals = categories.map(item => ({
+    ...item,
+    points: mine.reduce((sum,score) => sum + (Number(score[item.key]) || 0), 0)
+  }));
+  const max = Math.max(1, ...totals.map(item => item.points));
+  const totalSessionPoints = totals.reduce((sum,item) => sum + item.points, 0);
+  const podium = mine.reduce((sum,score) => sum + (Number(score.podiumBonus) || 0), 0);
+  const penalty = mine.reduce((sum,score) => sum + (Number(score.penalty) || 0), 0);
+  const rows = totals.map(item => {
+    const width = Math.max(0, Math.min(100, item.points / max * 100));
+    return '<div class="points-breakdown-row"><div class="points-breakdown-label"><strong>' + item.label + '</strong><b>' + item.points + ' pts</b></div><div class="points-breakdown-track"><span style="width:' + width + '%"></span></div></div>';
+  }).join("");
+  container.insertAdjacentHTML("beforeend",
+    '<div class="card points-breakdown-card"><div class="section-heading-row"><div><div class="section-kicker">WHERE YOUR POINTS COME FROM</div><h2>Scoring breakdown</h2></div><strong class="breakdown-total">' + totalSessionPoints + ' pts</strong></div>' +
+    '<div class="points-breakdown-list">' + rows + '</div>' +
+    '<div class="points-breakdown-footer"><span>Podium bonus <strong>+' + podium + '</strong></span><span>Penalties <strong>' + penalty + '</strong></span></div></div>'
+  );
 }
 
 function populateHeadToHead() {
