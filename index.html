@@ -3522,12 +3522,24 @@ function renderSeasonCalendar() {
     return;
   }
 
-  container.innerHTML = races.map((race, index) => {
+  // Display the latest Grand Prix first without changing the underlying
+  // season order used by next-race and scoring logic.
+  const calendarRaces = [...races].sort((a,b) => {
+    const getDate = race => {
+      const value = race.raceStart || race.qualifyingStart || race.sprintStart || race.sprintQualifyingStart;
+      const time = value ? new Date(value).getTime() : NaN;
+      return Number.isFinite(time) ? time : -Infinity;
+    };
+    return getDate(b) - getDate(a);
+  });
+
+  container.innerHTML = calendarRaces.map(race => {
     const status = getRaceStatus(race);
     const result = getRaceResult(race.raceId);
     const points = scores.find(s => s.raceId === race.raceId);
     const action = status === 'completed' ? 'View weekend →' : 'Make predictions →';
-    const round = String(index + 1).padStart(2, '0');
+    const seasonRound = races.findIndex(item => item.raceId === race.raceId) + 1;
+    const round = String(seasonRound || 0).padStart(2, '0');
     const date = formatRaceRange(race);
     const location = race.location || 'Location TBC';
     const hasResult = !!(result && result.results && result.results.length);
