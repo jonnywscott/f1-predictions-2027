@@ -2173,6 +2173,12 @@ body.dark-mode .weekend-session strong,body.dark-mode .weekend-entry-stat strong
 .profile-achievement.unlocked .achievement-progress i{background:#138a4b;}
 .achievement-progress-label{font-size:10px!important;}
 @media(max-width:800px){.achievements-grid{grid-template-columns:1fr;}}
+/* Phase 6: admin results triage */
+.admin-progress-toolbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:12px 0 16px}
+.admin-progress-summary{flex:1;min-width:180px;font-size:13px;font-weight:800;color:var(--muted)}
+.admin-progress-toolbar label{font-size:12px;font-weight:800;color:var(--muted)}
+.admin-progress-toolbar select{max-width:180px;font-size:12px;padding:9px 10px}
+@media(max-width:560px){.admin-progress-toolbar select{flex:1;max-width:none}}
 </style>
 
 </head>
@@ -2535,6 +2541,11 @@ Other Players
           </div>
           <div class="admin-dashboard-section admin-race-progress-section">
             <div><div class="eyebrow">SEASON PROGRESS</div><h3>Results progress by race</h3><p class="admin-dashboard-subtitle">See which race and qualifying results have been entered. Sprint weekends include extra sessions.</p></div>
+            <div class="admin-progress-toolbar">
+              <div id="adminProgressSummary" class="admin-progress-summary" aria-live="polite">Checking session results…</div>
+              <label for="adminProgressFilter">Show</label>
+              <select id="adminProgressFilter" onchange="renderAdminDashboard()"><option value="all">All races</option><option value="incomplete">Needs attention</option><option value="complete">Complete only</option></select>
+            </div>
             <div id="adminRaceProgressList" class="admin-race-progress-list"><div class="loading-row">Loading race progress…</div></div>
           </div>
           <div class="admin-dashboard-section">
@@ -5085,7 +5096,19 @@ function renderAdminDashboard() {
       return ids.size >= required ? 'Complete' : ids.size ? `${ids.size}/${required} entered` : 'Not entered';
     };
     const badge = status => `<span class="admin-progress-badge ${status === 'Complete' ? 'complete' : status === 'Not entered' ? 'pending' : 'partial'}">${escapeHtml(status)}</span>`;
-    progress.innerHTML = allRaces.length ? allRaces.map((race,index) => {
+    const filter = document.getElementById('adminProgressFilter');
+    const selectedFilter = filter ? filter.value : 'all';
+    const raceStatusRows = allRaces.map((race,index) => {
+      const sessionFields = ['qualifyingPosition', ...(isTrue(race.sprint) ? ['sprintQualifyingPosition','sprintPosition'] : []), 'racePosition'];
+      const statuses = sessionFields.map(field => statusFor(race,field));
+      return {race,index,complete:statuses.every(status => status === 'Complete'),started:statuses.some(status => status !== 'Not entered')};
+    });
+    const completeCount = raceStatusRows.filter(row => row.complete).length;
+    const attentionCount = raceStatusRows.length - completeCount;
+    const summary = document.getElementById('adminProgressSummary');
+    if (summary) summary.textContent = completeCount + ' of ' + allRaces.length + ' weekends complete · ' + attentionCount + ' needing results';
+    const visibleRows = raceStatusRows.filter(row => selectedFilter === 'all' || (selectedFilter === 'complete' ? row.complete : !row.complete));
+    progress.innerHTML = visibleRows.length ? visibleRows.map(({race,index}) => {
       const raceStatus = statusFor(race,'racePosition');
       const qualStatus = statusFor(race,'qualifyingPosition');
       const sessions = [
@@ -5100,7 +5123,7 @@ function renderAdminDashboard() {
         <div class="admin-progress-sessions">${sessions.map(([name,status]) => `<div class="admin-progress-session"><span>${escapeHtml(name)}</span>${badge(status)}</div>`).join('')}</div>
         <button class="admin-progress-open" onclick="openAdminResultsForRace('${escapeAttr(race.raceId)}')">Manage results <span aria-hidden="true">›</span></button>
       </div>`;
-    }).join('') : '<div class="empty-state">No races are configured yet.</div>';
+    }).join('') : '<div class="empty-state">' + (allRaces.length ? 'No races match this filter.' : 'No races are configured yet.') + '</div>';
   }
 }
 
