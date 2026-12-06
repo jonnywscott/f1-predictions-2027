@@ -2199,6 +2199,17 @@ body.dark-mode .weekend-session strong,body.dark-mode .weekend-entry-stat strong
 @media(max-width:700px){.battle-feature-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.battle-feature strong{font-size:21px}}
 @media(max-width:420px){.battle-table-row{grid-template-columns:32px minmax(0,1fr) 36px 65px;gap:6px;padding:10px 7px;font-size:12px}}
 
+
+/* Calendar discovery controls */
+.calendar-tools{margin-bottom:16px;padding:18px 20px}
+.calendar-search-label{display:block;margin-bottom:7px;font-size:12px;font-weight:900}
+#calendarSearch{width:100%;max-width:460px;padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:var(--paper);color:var(--ink);font:inherit;outline:none}
+#calendarSearch:focus{border-color:var(--f1-red);box-shadow:0 0 0 3px rgba(225,6,0,.1)}
+.calendar-filter-row{display:flex;flex-wrap:wrap;gap:7px;margin-top:12px}
+.calendar-filter{border:1px solid var(--line);background:var(--surface);color:var(--muted);padding:8px 12px;border-radius:8px;font-size:12px;font-weight:800;cursor:pointer}
+.calendar-filter.active{background:var(--dark);border-color:var(--dark);color:white}
+.calendar-result-count{margin-top:10px;color:var(--muted);font-size:11px}
+
 </style>
 
 </head>
@@ -2399,6 +2410,17 @@ Other Players
           <h1>Season Calendar</h1>
           <p>Explore every Grand Prix weekend. Upcoming races are available for predictions; completed races open a read-only breakdown of your predictions and the official results.</p>
         </div>
+      </div>
+      <div class="card calendar-tools">
+        <label class="calendar-search-label" for="calendarSearch">Find a Grand Prix</label>
+        <input id="calendarSearch" type="search" placeholder="Search race or location..." oninput="renderSeasonCalendar()" autocomplete="off">
+        <div class="calendar-filter-row" role="group" aria-label="Filter races">
+          <button type="button" class="calendar-filter active" data-calendar-filter="all" onclick="setCalendarFilter('all')">All races</button>
+          <button type="button" class="calendar-filter" data-calendar-filter="upcoming" onclick="setCalendarFilter('upcoming')">Upcoming</button>
+          <button type="button" class="calendar-filter" data-calendar-filter="completed" onclick="setCalendarFilter('completed')">Completed</button>
+          <button type="button" class="calendar-filter" data-calendar-filter="sprint" onclick="setCalendarFilter('sprint')">Sprint weekends</button>
+        </div>
+        <div id="calendarResultCount" class="calendar-result-count"></div>
       </div>
       <div id="seasonCalendar" class="season-calendar"></div>
     </section>
@@ -3538,55 +3560,69 @@ function openRace(raceId) {
   showPage('raceDetail');
 }
 
-function renderSeasonCalendar() {
-  const container = document.getElementById('seasonCalendar');
-  if (!container) return;
+let calendarFilter = "all";
 
+function setCalendarFilter(filter) {
+  calendarFilter = filter;
+  document.querySelectorAll("[data-calendar-filter]").forEach(button => {
+    button.classList.toggle("active", button.dataset.calendarFilter === filter);
+  });
+  renderSeasonCalendar();
+}
+
+function renderSeasonCalendar() {
+  const container = document.getElementById("seasonCalendar");
+  if (!container) return;
   if (!races.length) {
     container.innerHTML = '<div class="card"><div class="loading-row">No races configured.</div></div>';
     return;
   }
-
-  // Display the latest Grand Prix first without changing the underlying
-  // season order used by next-race and scoring logic.
+  const query = (document.getElementById("calendarSearch")?.value || "").trim().toLowerCase();
   const calendarRaces = [...races].sort((a,b) => {
     const getDate = race => {
       const value = race.raceStart || race.qualifyingStart || race.sprintStart || race.sprintQualifyingStart;
       const time = value ? new Date(value).getTime() : NaN;
-      return Number.isFinite(time) ? time : -Infinity;
+      return Number.isFinite(time) ? time : Infinity;
     };
     return getDate(a) - getDate(b);
   });
-
-  container.innerHTML = calendarRaces.map(race => {
+  const filtered = calendarRaces.filter(race => {
+    const status = getRaceStatus(race);
+    const matchesQuery = !query || [race.race, race.location, race.country].some(value => String(value || "").toLowerCase().includes(query));
+    const matchesFilter = calendarFilter === "all" ||
+      (calendarFilter === "upcoming" && status !== "completed") ||
+      (calendarFilter === "completed" && status === "completed") ||
+      (calendarFilter === "sprint" && isTrue(race.sprint));
+    return matchesQuery && matchesFilter;
+  });
+  const count = document.getElementById("calendarResultCount");
+  if (count) count.textContent = "Showing " + filtered.length + " of " + races.length + " race weekends";
+  if (!filtered.length) {
+    container.innerHTML = '<div class="card"><div class="empty-state">No Grand Prix weekends match that search. Try another race, location or filter.</div></div>';
+    return;
+  }
+  container.innerHTML = filtered.map(race => {
     const status = getRaceStatus(race);
     const result = getRaceResult(race.raceId);
     const points = scores.find(s => s.raceId === race.raceId);
-    const action = status === 'completed' ? 'View weekend →' : 'Make predictions →';
+    const action = status === "completed" ? "View weekend →" : "Make predictions →";
     const seasonRound = races.findIndex(item => item.raceId === race.raceId) + 1;
-    const round = String(seasonRound || 0).padStart(2, '0');
+    const round = String(seasonRound || 0).padStart(2, "0");
     const date = formatRaceRange(race);
-    const location = race.location || 'Location TBC';
+    const location = race.location || "Location TBC";
     const hasResult = !!(result && result.results && result.results.length);
     const hasScore = !!points;
-
-    return `
-      <button class="calendar-race-card ${status}" onclick="openRace('${escapeAttr(race.raceId)}')">
-        <div class="calendar-round">${round}</div>
-        <div class="calendar-main">
-          <div class="calendar-topline">
-            <span class="calendar-status ${status}">${status === 'completed' ? 'Completed' : status === 'live' ? 'This weekend' : 'Upcoming'}</span>
-            ${isTrue(race.sprint) ? '<span class="calendar-sprint">SPRINT</span>' : ''}
-          </div>
-          <div class="calendar-name">${escapeHtml(race.race)}</div>
-          <div class="calendar-meta">${escapeHtml(date)} <span>•</span> ${escapeHtml(location)}</div>
-        </div>
-        <div class="calendar-action">
-          ${status === 'completed' ? `<span class="calendar-complete-note">${hasResult ? 'Results available' : hasScore ? 'Score available' : 'Weekend complete'}</span>` : ''}
-          <strong>${action}</strong>
-        </div>
-      </button>`;
-  }).join('');
+    return '<button class="calendar-race-card ' + status + '" onclick="openRace(\'' + escapeAttr(race.raceId) + '\')">' +
+      '<div class="calendar-round">' + round + '</div><div class="calendar-main">' +
+      '<div class="calendar-topline"><span class="calendar-status ' + status + '">' +
+      (status === "completed" ? "Completed" : status === "live" ? "This weekend" : "Upcoming") + '</span>' +
+      (isTrue(race.sprint) ? '<span class="calendar-sprint">SPRINT</span>' : '') + '</div>' +
+      '<div class="calendar-name">' + escapeHtml(race.race) + '</div>' +
+      '<div class="calendar-meta">' + escapeHtml(date) + ' <span>•</span> ' + escapeHtml(location) + '</div></div>' +
+      '<div class="calendar-action">' + (status === "completed" ? '<span class="calendar-complete-note">' +
+      (hasResult ? "Results available" : hasScore ? "Score available" : "Weekend complete") + '</span>' : '') +
+      '<strong>' + action + '</strong></div></button>';
+  }).join("");
 }
 
 function formatRaceRange(race) {
