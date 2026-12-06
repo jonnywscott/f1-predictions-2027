@@ -2159,6 +2159,20 @@ body.dark-mode .weekend-session strong,body.dark-mode .weekend-entry-stat strong
   .competition-highlights-grid { grid-template-columns: 1fr; }
 }
 
+/* Achievement collection */
+.achievements-grid{grid-template-columns:repeat(2,minmax(0,1fr));}
+.profile-achievement{min-width:0;align-items:flex-start;transition:border-color .18s ease,background .18s ease;}
+.profile-achievement.locked{opacity:.68;background:var(--soft);}
+.profile-achievement.unlocked{border-color:rgba(19,138,75,.35);background:linear-gradient(145deg,#f1fbf5,#fff);}
+.achievement-icon{flex:none;display:grid;place-items:center;width:38px;height:38px;border-radius:11px;background:rgba(16,17,20,.06);}
+.profile-achievement.unlocked .achievement-icon{background:rgba(19,138,75,.12);}
+.achievement-copy{flex:1;min-width:0;display:grid;gap:6px;}
+.achievement-status{display:inline-block;margin-left:5px;color:#138a4b;font-size:9px;font-weight:950;letter-spacing:.08em;vertical-align:middle;}
+.achievement-progress{height:5px;overflow:hidden;border-radius:9px;background:rgba(116,119,125,.16);}
+.achievement-progress i{display:block;height:100%;border-radius:9px;background:var(--f1-red);transition:width .25s ease;}
+.profile-achievement.unlocked .achievement-progress i{background:#138a4b;}
+.achievement-progress-label{font-size:10px!important;}
+@media(max-width:800px){.achievements-grid{grid-template-columns:1fr;}}
 </style>
 
 </head>
@@ -2798,12 +2812,22 @@ function renderProfileSeasonStats() {
   ].map(([label,value])=>'<div class="profile-performance-item"><span>'+label+'</span><strong>'+value+'</strong></div>').join('');
   const achievements=document.getElementById('profileAchievements');
   if(achievements) {
-    const items=[];
-    if(wins>0) items.push(['🏆','Race winner',wins+' '+(wins===1?'win':'wins')+' this season']);
-    if(best && Number(best.totalPoints)>0) items.push(['⚡','Personal best',Number(best.totalPoints)+' points in one race']);
-    if(myScores.length>=3) items.push(['🔥','Regular contender',myScores.length+' scored rounds']);
-    if(mine && position===1) items.push(['🥇','Championship leader','Currently leading the standings']);
-    achievements.innerHTML=items.length?items.map(x=>'<div class="profile-achievement"><span>'+x[0]+'</span><div><strong>'+x[1]+'</strong><small>'+x[2]+'</small></div></div>').join(''):'<div class="empty-state">Your achievements will unlock as the season develops.</div>';
+    const podiumBonus = mine ? mine.podiumBonus : 0;
+    const penalties = mine ? mine.penalties : 0;
+    const achievementList = [
+      {icon:'🚦',name:'First points',detail:'Score your first championship points',progress:total>0?1:0,target:1,unlocked:total>0},
+      {icon:'🔥',name:'Regular contender',detail:'Complete 3 scored rounds',progress:myScores.length,target:3,unlocked:myScores.length>=3},
+      {icon:'🏁',name:'Season veteran',detail:'Complete 10 scored rounds',progress:myScores.length,target:10,unlocked:myScores.length>=10},
+      {icon:'🏆',name:'Race winner',detail:'Win a round outright or on a tie',progress:wins,target:1,unlocked:wins>=1},
+      {icon:'👑',name:'Hat-trick hero',detail:'Claim 3 round wins',progress:wins,target:3,unlocked:wins>=3},
+      {icon:'🥉',name:'Podium collector',detail:'Earn your first podium bonus',progress:podiumBonus>0?1:0,target:1,unlocked:podiumBonus>0},
+      {icon:'🥇',name:'Championship leader',detail:'Reach the top of the standings',progress:mine&&position===1?1:0,target:1,unlocked:!!mine&&position===1},
+      {icon:'🛡️',name:'Clean campaign',detail:'Complete 3 rounds without a penalty',progress:myScores.length>=3&&penalties===0?1:Math.min(myScores.length,3),target:3,unlocked:myScores.length>=3&&penalties===0}
+    ];
+    achievements.innerHTML=achievementList.map(item=>{
+      const percent=Math.min(100,Math.round((item.progress/item.target)*100));
+      return '<div class="profile-achievement '+(item.unlocked?'unlocked':'locked')+'"><span class="achievement-icon">'+item.icon+'</span><div class="achievement-copy"><strong>'+item.name+(item.unlocked?' <span class="achievement-status">UNLOCKED</span>':'')+'</strong><small>'+item.detail+'</small><div class="achievement-progress"><i style="width:'+percent+'%"></i></div><small class="achievement-progress-label">'+(item.unlocked?'Achievement unlocked':item.progress+' / '+item.target+' progress')+'</small></div></div>';
+    }).join('');
   }
 }
 
