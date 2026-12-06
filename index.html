@@ -2384,6 +2384,10 @@ Other Players
       <div class="card leaderboard-card">
         <div id="leaderboardTable" class="table-wrap"><div class="loading-row">Loading leaderboard...</div></div>
       </div>
+      <div class="competition-highlights-card card">
+        <div class="section-heading-row"><div><div class="section-kicker">THE PADDOCK</div><h2>Championship honours</h2></div></div>
+        <div id="competitionHighlights" class="competition-highlights-grid"><div class="loading-row">Loading championship highlights...</div></div>
+      </div>
       <div class="card race-scores-card">
         <div class="section-heading-row"><div><div class="section-kicker">RACE BY RACE</div><h2>Race scores</h2></div></div>
         <div id="raceScoresTable" class="table-wrap"><div class="loading-row">Loading race scores...</div></div>
@@ -5985,6 +5989,62 @@ function renderHomeLeaderboard() {
   `).join('');
 }
 
+function renderCompetitionHighlights(rows) {
+  const el = document.getElementById('competitionHighlights');
+  if (!el) return;
+  if (!scores.length) {
+    el.innerHTML = '<div class="loading-row">Championship honours will appear after the first scored race.</div>';
+    return;
+  }
+
+  const raceGroups = {};
+  scores.forEach(score => {
+    if (!raceGroups[score.raceId]) raceGroups[score.raceId] = [];
+    raceGroups[score.raceId].push(score);
+  });
+
+  const wins = {};
+  let biggest = null;
+  Object.values(raceGroups).forEach(group => {
+    const top = Math.max(...group.map(s => Number(s.totalPoints) || 0));
+    group.filter(s => (Number(s.totalPoints) || 0) === top).forEach(s => {
+      wins[s.playerId] = (wins[s.playerId] || 0) + 1;
+    });
+    group.forEach(s => {
+      const points = Number(s.totalPoints) || 0;
+      if (!biggest || points > biggest.points) biggest = { playerId: s.playerId, playerName: s.playerName || s.playerId, points, raceId: s.raceId };
+    });
+  });
+
+  const winLeader = [...rows].sort((a,b) => (wins[b.playerId] || 0) - (wins[a.playerId] || 0) || b.points - a.points)[0];
+  const consistency = [...rows].filter(r => r.rounds >= 2)
+    .map(r => ({...r, average: r.points / r.rounds}))
+    .sort((a,b) => b.average - a.average || b.points - a.points)[0];
+  const latestRace = races.filter(r => raceGroups[r.raceId]).slice(-1)[0];
+  const latestScores = latestRace ? raceGroups[latestRace.raceId] : [];
+  const latestTop = latestScores.length ? Math.max(...latestScores.map(s => Number(s.totalPoints) || 0)) : null;
+  const latestWinners = latestScores.filter(s => (Number(s.totalPoints) || 0) === latestTop);
+  const latestWinnerText = latestWinners.length
+    ? latestWinners.map(s => s.playerName || s.playerId).join(' & ')
+    : '—';
+
+  const cards = [
+    {label:'Championship leader', name:rows[0].playerName, detail:rows[0].points + ' championship points'},
+    {label:'Most race wins', name:winLeader ? winLeader.playerName : '—', detail:(winLeader ? wins[winLeader.playerId] || 0 : 0) + ' round wins'},
+    {label:'Biggest single-round score', name:biggest ? biggest.playerName : '—', detail:biggest ? biggest.points + ' pts · ' + ((races.find(r=>r.raceId===biggest.raceId)||{}).race || biggest.raceId) : 'No scored rounds'},
+    {label:'Best average', name:consistency ? consistency.playerName : 'Awaiting data', detail:consistency ? consistency.average.toFixed(1) + ' pts across ' + consistency.rounds + ' rounds' : 'Requires at least two scored rounds'},
+    {label:'Latest round winner', name:latestWinnerText, detail:latestRace ? latestRace.race + (latestWinners.length > 1 ? ' · tied' : '') : 'No scored rounds'}
+  ];
+
+  el.innerHTML = cards.map(card => `
+    <div class="competition-highlight">
+      <div class="competition-highlight-label">${escapeHtml(card.label)}</div>
+      <div class="competition-highlight-name">${escapeHtml(card.name)}</div>
+      <div class="competition-highlight-detail">${escapeHtml(card.detail)}</div>
+    </div>
+  `).join('');
+}
+
 function renderLeaderboardPage() {
   if (currentPage !== 'leaderboard') return;
   const table = document.getElementById('leaderboardTable');
@@ -6014,6 +6074,8 @@ function renderLeaderboardPage() {
       </tbody>
     </table>
   `;
+
+  renderCompetitionHighlights(rows);
 
   const raceMap = {};
   scores.forEach(score => {
@@ -6098,6 +6160,45 @@ function renderHeadToHead() {
   const myPoints=mine?mine.points:0;
   el.innerHTML=`<div class="head-to-head-summary"><div class="head-to-head-player"><span>YOU</span><strong>${escapeHtml(mine?mine.playerName:(currentUser&&currentUser.name)||'You')}</strong><b>${myPoints}</b><small>championship points</small></div><div class="head-to-head-versus">VS</div><div class="head-to-head-player"><span>OPPONENT</span><strong>${escapeHtml(other.playerName)}</strong><b>${other.points}</b><small>championship points</small></div></div><div class="head-to-head-record"><div><strong>${mineWins}</strong><span>Rounds ahead</span></div><div><strong>${ties}</strong><span>Tied rounds</span></div><div><strong>${otherWins}</strong><span>Opponent ahead</span></div></div><div class="table-wrap"><table class="data-table"><thead><tr><th>Grand Prix</th><th class="number">You</th><th class="number">${escapeHtml(other.playerName)}</th></tr></thead><tbody>${shared.map(r=>`<tr><td>${escapeHtml(r.race)}</td><td class="number">${mineMap.get(r.raceId)}</td><td class="number">${otherMap.get(r.raceId)}</td></tr>`).join('')}</tbody></table></div>`;
 }
+/* Championship competition highlights */
+.competition-highlights-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+.competition-highlight {
+  min-width: 0;
+  padding: 17px;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  background: linear-gradient(145deg, #fff, #f7f7f8);
+}
+.competition-highlight-label {
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+}
+.competition-highlight-name {
+  margin-top: 10px;
+  font-size: 17px;
+  font-weight: 900;
+  overflow-wrap: anywhere;
+}
+.competition-highlight-detail {
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.4;
+}
+@media(max-width: 800px) {
+  .competition-highlights-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media(max-width: 430px) {
+  .competition-highlights-grid { grid-template-columns: 1fr; }
+}
+
 /* =========================================================
    HELPERS
 ========================================================= */
