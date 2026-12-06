@@ -2210,6 +2210,12 @@ body.dark-mode .weekend-session strong,body.dark-mode .weekend-entry-stat strong
 .calendar-filter.active{background:var(--dark);border-color:var(--dark);color:white}
 .calendar-result-count{margin-top:10px;color:var(--muted);font-size:11px}
 
+
+.leaderboard-page-heading{display:flex;align-items:flex-end;justify-content:space-between;gap:16px}
+.export-button{background:var(--dark);border-color:var(--dark);color:#fff;white-space:nowrap}
+.export-button:hover{background:var(--f1-red);border-color:var(--f1-red)}
+@media(max-width:560px){.leaderboard-page-heading{align-items:flex-start;flex-direction:column}.export-button{width:100%}}
+
 </style>
 
 </head>
@@ -2486,7 +2492,7 @@ Other Players
     </section>
 
     <section id="leaderboardPage" class="app-page hidden">
-      <div class="page-heading"><div><div class="eyebrow">CHAMPIONSHIP</div><h1>Leaderboard</h1><p>Every point counts. See who's leading the 2027 prediction championship.</p></div></div>
+      <div class="page-heading leaderboard-page-heading"><div><div class="eyebrow">CHAMPIONSHIP</div><h1>Leaderboard</h1><p>Every point counts. See who's leading the 2027 prediction championship.</p></div><button class="secondary-button export-button" type="button" onclick="exportChampionshipCsv()">↓ Export CSV</button></div>
       <div class="card leaderboard-card">
         <div id="leaderboardTable" class="table-wrap"><div class="loading-row">Loading leaderboard...</div></div>
       </div>
@@ -6266,6 +6272,37 @@ function renderCompetitionHighlights(rows) {
       <div class="competition-highlight-detail">${escapeHtml(card.detail)}</div>
     </div>
   `).join('');
+}
+
+function exportChampionshipCsv() {
+  const rows = getLeaderboardRows();
+  if (!rows.length) {
+    showMessage("There are no championship results to export yet.", "error");
+    return;
+  }
+  const raceMap = new Map();
+  scores.forEach(score => {
+    if (!raceMap.has(score.raceId)) raceMap.set(score.raceId, new Map());
+    raceMap.get(score.raceId).set(score.playerId, Number(score.totalPoints) || 0);
+  });
+  const scoredRaces = races.filter(race => raceMap.has(race.raceId));
+  const headers = ["Position","Player","Championship points","Scored rounds","Podium bonus","Penalties", ...scoredRaces.map(r => r.race || r.raceId)];
+  const records = rows.map((row,index) => [
+    index + 1, row.playerName, row.points, row.rounds, row.podiumBonus, row.penalties,
+    ...scoredRaces.map(r => raceMap.get(r.raceId).has(row.playerId) ? raceMap.get(r.raceId).get(row.playerId) : "")
+  ]);
+  const csvCell = value => '"' + String(value ?? "").replace(/"/g, '""') + '"';
+  const csv = "\\uFEFF" + [headers, ...records].map(record => record.map(csvCell).join(",")).join("\\r\\n");
+  const blob = new Blob([csv], {type:"text/csv;charset=utf-8"});
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = "f1-predictions-2027-championship.csv";
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+  showMessage("Championship CSV exported.", "success");
 }
 
 function renderLeaderboardPage() {
