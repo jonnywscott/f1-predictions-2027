@@ -2044,6 +2044,26 @@ body.dark-mode .primary-button:hover{background:#f01810!important}
   body.dark-mode .admin-dashboard-section{padding:15px!important}
 }
 
+
+/* Championship headquarters — Phase 1 */
+.home-countdown{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin:16px 0 4px;padding:12px 14px;border:1px solid rgba(225,6,0,.24);border-radius:12px;background:rgba(225,6,0,.07)}
+.countdown-number{font-size:30px;font-weight:950;line-height:1;color:var(--f1-red,#e10600);letter-spacing:-1px}
+.countdown-label{font-size:10px;font-weight:950;letter-spacing:.12em;color:var(--muted)}
+.countdown-detail{font-size:11px;color:var(--muted);margin-left:auto}
+.home-lower-grid{display:grid;grid-template-columns:1.2fr .8fr;gap:16px;align-items:stretch;margin-top:16px}
+.home-lower-grid>.card{min-width:0;margin-bottom:0}
+.home-recent-performance{display:grid;gap:8px}
+.home-performance-row{display:grid;grid-template-columns:30px minmax(0,1fr) auto;align-items:center;gap:10px;padding:12px;border:1px solid var(--line);border-radius:11px;background:var(--soft)}
+.home-performance-rank{display:grid;place-items:center;width:27px;height:27px;border-radius:8px;background:rgba(225,6,0,.1);color:var(--f1-red);font-size:11px;font-weight:900}
+.home-performance-name{font-size:13px;font-weight:750;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.home-performance-row>strong{font-size:17px}.home-performance-row>strong small{font-size:10px;color:var(--muted)}
+.home-empty-state{padding:16px;border:1px dashed var(--line);border-radius:11px;color:var(--muted);font-size:13px;line-height:1.5}
+body.dark-mode .home-countdown{background:rgba(225,6,0,.1);border-color:rgba(225,6,0,.28)}
+body.dark-mode .home-performance-row{background:#191b21;border-color:#30333a}
+body.dark-mode .home-performance-name,body.dark-mode .home-performance-row>strong{color:#f4f5f7}
+@media(max-width:800px){.home-lower-grid{grid-template-columns:1fr}}
+@media(max-width:560px){.countdown-detail{width:100%;margin-left:0}.home-countdown{gap:7px}.home-performance-row{padding:10px}}
+
 </style>
 
 </head>
@@ -2089,7 +2109,8 @@ body.dark-mode .primary-button:hover{background:#f01810!important}
           <h1>Make your call.<br><span>Beat the grid.</span></h1>
           <p>Predict the order. Earn points for accuracy. Climb the championship.</p>
           <div class="hero-actions">
-            <button class="primary-button" onclick="showPage('calendar')">Season Calendar <span>→</span></button>
+            <button class="primary-button" onclick="showPage('predictions')">Make predictions <span>→</span></button>
+            <button class="secondary-button" onclick="showPage('calendar')">View season calendar</button>
           </div>
         </div>
         <div class="hero-visual">
@@ -2101,9 +2122,10 @@ body.dark-mode .primary-button:hover{background:#f01810!important}
 
       <div class="dashboard-grid">
         <div class="card next-race-card">
-          <div class="section-kicker">NEXT RACE</div>
+          <div class="section-kicker">NEXT GRAND PRIX</div>
           <div id="homeRaceName" class="dashboard-race-name">Loading...</div>
           <div id="homeRaceInfo" class="muted">Loading race calendar...</div>
+          <div class="home-countdown" id="homeRaceCountdown">Season calendar loading</div>
           <div class="race-timeline">
             <div><span>QUALIFYING</span><strong id="homeQualifyingDate">—</strong></div>
             <div><span>RACE</span><strong id="homeRaceDate">—</strong></div>
@@ -2118,12 +2140,15 @@ body.dark-mode .primary-button:hover{background:#f01810!important}
         </div>
       </div>
 
-      <div class="card leaderboard-preview-card">
+      <div class="home-lower-grid">
+        <div class="card leaderboard-preview-card">
         <div class="section-heading-row">
           <div><div class="section-kicker">CHAMPIONSHIP</div><h2>Leaderboard</h2></div>
           
         </div>
         <div id="homeLeaderboard" class="leaderboard-list"><div class="loading-row">Loading leaderboard...</div></div>
+        </div>
+        <div class="card home-form-card"><div class="section-heading-row"><div><div class="section-kicker">YOUR SEASON</div><h2>Recent performance</h2></div></div><div id="homeRecentPerformance" class="home-recent-performance"><div class="loading-row">Loading your results...</div></div></div>
       </div>
     </section>
 
@@ -5649,7 +5674,9 @@ function showPage(page) {
 
   if (page === 'home') {
     renderHome();
-    ensureScoresLoaded();
+    ensureScoresLoaded().then(() => {
+      if (currentPage === 'home') { renderHomeStanding(); renderHomeLeaderboard(); renderHomeRecentPerformance(); }
+    });
   }
 
   if (page === 'leaderboard') {
@@ -5702,8 +5729,36 @@ function renderHome() {
   if (raceDate) raceDate.textContent = formatDate(race.raceStart, true);
 
   renderHomeStanding();
-  if (scoresLoaded) renderHomeLeaderboard();
+  if (scoresLoaded) { renderHomeLeaderboard(); renderHomeRecentPerformance(); }
+  renderHomeCountdown(race);
   renderSeasonCalendar();
+}
+
+function renderHomeCountdown(race) {
+  const el = document.getElementById('homeRaceCountdown');
+  if (!el) return;
+  if (!race) { el.textContent = 'Race calendar coming soon'; return; }
+  const start = race.raceStart || race.qualifyingStart || race.sprintStart || race.sprintQualifyingStart;
+  const target = start ? new Date(start).getTime() : NaN;
+  if (!Number.isFinite(target)) { el.textContent = 'Date to be confirmed'; return; }
+  const remaining = target - Date.now();
+  if (remaining <= 0) { el.textContent = 'Race weekend underway'; return; }
+  const days = Math.floor(remaining / 86400000);
+  const hours = Math.floor((remaining % 86400000) / 3600000);
+  const mins = Math.floor((remaining % 3600000) / 60000);
+  el.innerHTML = '<span class="countdown-number">' + days + '</span><span class="countdown-label">DAYS TO LIGHTS OUT</span><span class="countdown-detail">' + hours + 'h ' + mins + 'm remaining</span>';
+}
+
+function renderHomeRecentPerformance() {
+  const el = document.getElementById('homeRecentPerformance');
+  if (!el) return;
+  if (!currentUser) { el.innerHTML = '<div class="loading-row">Sign in to see your results.</div>'; return; }
+  const mine = scores.filter(s => s.playerId === currentUser.playerId).map(s => {
+    const race = races.find(r => r.raceId === s.raceId);
+    return {...s, raceName: race ? race.race : s.raceId, raceTime: race ? new Date(race.raceStart || race.qualifyingStart || 0).getTime() : 0};
+  }).sort((a,b) => b.raceTime - a.raceTime).slice(0,3);
+  if (!mine.length) { el.innerHTML = '<div class="home-empty-state">Your race results will appear here after the first round is scored.</div>'; return; }
+  el.innerHTML = mine.map((s,i) => '<div class="home-performance-row"><span class="home-performance-rank">' + (i+1) + '</span><span class="home-performance-name">' + escapeHtml(s.raceName) + '</span><strong>' + (Number(s.totalPoints)||0) + '<small> pts</small></strong></div>').join('');
 }
 
 async function ensureScoresLoaded() {
