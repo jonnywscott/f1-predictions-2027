@@ -2247,6 +2247,21 @@ body.dark-mode .weekend-session strong,body.dark-mode .weekend-entry-stat strong
 .form-guide-race-labels span:first-child{text-align:left}
 @media(max-width:600px){.form-guide-player{grid-template-columns:1fr;gap:5px}.form-guide-player-name{max-width:100%}.form-guide-race-labels{grid-template-columns:1fr repeat(5,minmax(0,1fr));font-size:8px}.form-guide-note{display:none}}
 
+
+.paddock-recap-card{margin-top:16px}
+.paddock-recap-list{display:grid;gap:8px}
+.paddock-recap-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px 16px;align-items:center;padding:12px;border:1px solid var(--line);border-radius:11px}
+.paddock-recap-main{display:flex;align-items:center;gap:10px;min-width:0}
+.paddock-recap-flag{display:grid;place-items:center;width:34px;height:34px;flex:0 0 34px;border-radius:9px;background:var(--surface);font-size:17px}
+.paddock-recap-main strong,.paddock-recap-main small,.paddock-recap-score small{display:block}
+.paddock-recap-main strong{font-size:13px}
+.paddock-recap-main small,.paddock-recap-score small{margin-top:3px;color:var(--muted);font-size:10px}
+.paddock-recap-score{text-align:right}
+.paddock-recap-score b{font-size:14px}
+.paddock-recap-you{grid-column:1/-1;display:flex;justify-content:space-between;gap:10px;border-top:1px solid var(--line);padding-top:8px;color:var(--muted);font-size:10px}
+.paddock-recap-you strong{color:var(--ink);font-size:11px}
+@media(max-width:420px){.paddock-recap-row{padding:10px;gap:8px}}
+
 </style>
 
 </head>
@@ -2328,6 +2343,10 @@ body.dark-mode .weekend-session strong,body.dark-mode .weekend-entry-stat strong
         <div id="homeBattleCentre"><div class="loading-row">Championship battle data will appear after the first scored round.</div></div>
       </div>
 
+      <div class="card paddock-recap-card">
+        <div class="section-heading-row"><div><div class="section-kicker">AROUND THE PADDOCK</div><h2>Latest race weekend recaps</h2></div></div>
+        <div id="homePaddockRecap"><div class="loading-row">Race weekend updates will appear after the first round is scored.</div></div>
+      </div>
       <div class="home-lower-grid">
         <div class="card leaderboard-preview-card">
         <div class="section-heading-row">
@@ -6015,7 +6034,7 @@ function showPage(page) {
   if (page === 'home') {
     renderHome();
     ensureScoresLoaded().then(() => {
-      if (currentPage === 'home') { renderHomeStanding(); renderHomeLeaderboard(); renderHomeRecentPerformance(); }
+      if (currentPage === 'home') { renderHomeStanding(); renderHomeLeaderboard(); renderHomeRecentPerformance(); renderChampionshipBattleCentre(); renderHomePaddockRecap(); }
     });
   }
 
@@ -6069,7 +6088,7 @@ function renderHome() {
   if (raceDate) raceDate.textContent = formatDate(race.raceStart, true);
 
   renderHomeStanding();
-  if (scoresLoaded) { renderHomeLeaderboard(); renderHomeRecentPerformance(); renderChampionshipBattleCentre(); }
+  if (scoresLoaded) { renderHomeLeaderboard(); renderHomeRecentPerformance(); renderChampionshipBattleCentre(); renderHomePaddockRecap(); }
   renderHomeCountdown(race);
   renderSeasonCalendar();
 }
@@ -6151,6 +6170,27 @@ function renderChampionshipBattleCentre() {
     '<div class="battle-feature"><span>BIGGEST MOVER</span><strong>' + (leader ? escapeHtml(leader.playerName) : "—") + '</strong><small>' + (leader && leader.change ? (leader.change > 0 ? "+" : "") + leader.change + " places" : "No position changes") + '</small></div>' +
     '</div><div class="battle-table">' + list + '</div>' +
     '<div class="battle-round-footer">Latest round winner: <strong>' + escapeHtml(winners.map(s => s.playerName || s.playerId).join(" & ")) + '</strong> · ' + roundTop + ' pts</div>';
+}
+
+function renderHomePaddockRecap() {
+  const el = document.getElementById("homePaddockRecap");
+  if (!el) return;
+  const scored = races.filter(race => scores.some(score => score.raceId === race.raceId)).slice().reverse().slice(0,3);
+  if (!scored.length) {
+    el.innerHTML = '<div class="empty-state">The paddock will come alive after the first scored Grand Prix.</div>';
+    return;
+  }
+  el.innerHTML = '<div class="paddock-recap-list">' + scored.map(race => {
+    const entries = scores.filter(score => score.raceId === race.raceId);
+    const best = Math.max(...entries.map(score => Number(score.totalPoints) || 0));
+    const winners = entries.filter(score => (Number(score.totalPoints) || 0) === best);
+    const mine = currentUser && entries.find(score => score.playerId === currentUser.playerId);
+    const winnerNames = winners.map(score => score.playerName || score.playerId).join(" & ");
+    const resultLabel = winners.length > 1 ? "Round tied" : "Round winner";
+    return '<div class="paddock-recap-row"><div class="paddock-recap-main"><span class="paddock-recap-flag">🏁</span><div><strong>' + escapeHtml(race.race || race.raceId) + '</strong><small>' + resultLabel + ': ' + escapeHtml(winnerNames) + '</small></div></div>' +
+      '<div class="paddock-recap-score"><b>' + best + ' pts</b><small>top score</small></div>' +
+      '<div class="paddock-recap-you">' + (mine ? '<span>Your score</span><strong>' + (Number(mine.totalPoints) || 0) + ' pts</strong>' : '<span>You did not score this round</span>') + '</div></div>';
+  }).join("") + '</div>';
 }
 
 function renderHomeRecentPerformance() {
