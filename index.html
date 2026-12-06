@@ -2179,6 +2179,26 @@ body.dark-mode .weekend-session strong,body.dark-mode .weekend-entry-stat strong
 .admin-progress-toolbar label{font-size:12px;font-weight:800;color:var(--muted)}
 .admin-progress-toolbar select{max-width:180px;font-size:12px;padding:9px 10px}
 @media(max-width:560px){.admin-progress-toolbar select{flex:1;max-width:none}}
+
+/* Championship battle centre */
+.battle-centre-card{margin-top:16px}
+.battle-round-label{display:inline-flex;padding:7px 10px;border-radius:8px;background:#fff0ef;color:var(--f1-red);font-size:11px;font-weight:900}
+.battle-feature-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:14px 0 18px}
+.battle-feature{min-width:0;padding:15px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+.battle-feature span{display:block;color:var(--muted);font-size:9px;font-weight:900;letter-spacing:.1em}
+.battle-feature strong{display:block;margin:8px 0 4px;font-size:24px;line-height:1.1;overflow-wrap:anywhere}
+.battle-feature small{display:block;color:var(--muted);font-size:11px;line-height:1.4}
+.battle-table{display:grid;gap:3px}
+.battle-table-row{display:grid;grid-template-columns:42px minmax(0,1fr) 48px 76px;align-items:center;gap:10px;padding:11px 12px;border-radius:9px;font-size:13px}
+.battle-table-row.is-you{background:#fff1f0}
+.battle-rank,.battle-movement{color:var(--muted);font-weight:900}
+.battle-movement{text-align:center;font-size:11px}
+.battle-table-row b{text-align:right;font-variant-numeric:tabular-nums}
+.battle-round-footer{border-top:1px solid var(--line);margin-top:10px;padding-top:13px;color:var(--muted);font-size:11px}
+.battle-round-footer strong{color:var(--ink)}
+@media(max-width:700px){.battle-feature-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.battle-feature strong{font-size:21px}}
+@media(max-width:420px){.battle-table-row{grid-template-columns:32px minmax(0,1fr) 36px 65px;gap:6px;padding:10px 7px;font-size:12px}}
+
 </style>
 
 </head>
@@ -2253,6 +2273,11 @@ body.dark-mode .weekend-session strong,body.dark-mode .weekend-entry-stat strong
           <div id="homeMyStanding" class="standing-empty">Loading...</div>
           
         </div>
+      </div>
+
+      <div class="card battle-centre-card">
+        <div class="section-heading-row"><div><div class="section-kicker">THE TITLE FIGHT</div><h2>Championship battle centre</h2></div><span id="battleCentreRound" class="battle-round-label">Season update</span></div>
+        <div id="homeBattleCentre"><div class="loading-row">Championship battle data will appear after the first scored round.</div></div>
       </div>
 
       <div class="home-lower-grid">
@@ -5967,7 +5992,7 @@ function renderHome() {
   if (raceDate) raceDate.textContent = formatDate(race.raceStart, true);
 
   renderHomeStanding();
-  if (scoresLoaded) { renderHomeLeaderboard(); renderHomeRecentPerformance(); }
+  if (scoresLoaded) { renderHomeLeaderboard(); renderHomeRecentPerformance(); renderChampionshipBattleCentre(); }
   renderHomeCountdown(race);
   renderSeasonCalendar();
 }
@@ -5985,6 +6010,70 @@ function renderHomeCountdown(race) {
   const hours = Math.floor((remaining % 86400000) / 3600000);
   const mins = Math.floor((remaining % 3600000) / 60000);
   el.innerHTML = '<span class="countdown-number">' + days + '</span><span class="countdown-label">DAYS TO LIGHTS OUT</span><span class="countdown-detail">' + hours + 'h ' + mins + 'm remaining</span>';
+}
+
+function renderChampionshipBattleCentre() {
+  const el = document.getElementById("homeBattleCentre");
+  if (!el) return;
+  const rows = getLeaderboardRows();
+  if (!rows.length || !scores.length) {
+    el.innerHTML = '<div class="empty-state">The title fight will take shape once the first Grand Prix is scored.</div>';
+    return;
+  }
+  const raceById = new Map(races.map(r => [r.raceId, r]));
+  const groups = new Map();
+  scores.forEach(s => {
+    if (!groups.has(s.raceId)) groups.set(s.raceId, []);
+    groups.get(s.raceId).push(s);
+  });
+  const rounds = [...groups.keys()].map(id => {
+    const race = raceById.get(id);
+    const rawDate = race && (race.raceStart || race.qualifyingStart || race.sprintStart || race.sprintQualifyingStart);
+    const date = rawDate ? new Date(rawDate).getTime() : NaN;
+    return {id, race, date: Number.isFinite(date) ? date : -Infinity, entries: groups.get(id)};
+  }).sort((a,b) => a.date - b.date || String(a.id).localeCompare(String(b.id)));
+  const latest = rounds[rounds.length - 1];
+  const current = new Map(rows.map(r => [r.playerId, 0]));
+  const previous = new Map(rows.map(r => [r.playerId, 0]));
+  rounds.forEach((round, index) => round.entries.forEach(s => {
+    const value = Number(s.totalPoints) || 0;
+    current.set(s.playerId, (current.get(s.playerId) || 0) + value);
+    if (index < rounds.length - 1) previous.set(s.playerId, (previous.get(s.playerId) || 0) + value);
+  }));
+  const sortByPoints = map => rows.map(r => ({...r, points: map.get(r.playerId) || 0}))
+    .sort((a,b) => b.points - a.points || a.playerName.localeCompare(b.playerName));
+  const standings = sortByPoints(current);
+  const oldStandings = sortByPoints(previous);
+  const rank = new Map(standings.map((r,i) => [r.playerId,i+1]));
+  const oldRank = new Map(oldStandings.map((r,i) => [r.playerId,i+1]));
+  const latestPoints = new Map(latest.entries.map(s => [s.playerId, Number(s.totalPoints) || 0]));
+  const me = currentUser && standings.find(r => r.playerId === currentUser.playerId);
+  const myRank = me ? rank.get(me.playerId) : 0;
+  const above = myRank > 1 ? standings[myRank - 2] : null;
+  const movement = me ? (oldRank.get(me.playerId) || myRank) - myRank : 0;
+  const movers = standings.map(r => ({...r, change:(oldRank.get(r.playerId) || rank.get(r.playerId)) - rank.get(r.playerId)}))
+    .sort((a,b) => b.change - a.change || b.points - a.points);
+  const leader = movers[0];
+  const roundTop = Math.max(...latest.entries.map(s => Number(s.totalPoints) || 0));
+  const winners = latest.entries.filter(s => (Number(s.totalPoints) || 0) === roundTop);
+  const roundName = latest.race ? latest.race.race : latest.id;
+  const roundEl = document.getElementById("battleCentreRound");
+  if (roundEl) roundEl.textContent = roundName;
+  const movementText = movement > 0 ? "↑ " + movement + " place" + (movement === 1 ? "" : "s") :
+    movement < 0 ? "↓ " + Math.abs(movement) + " place" + (movement === -1 ? "" : "s") : "No position change";
+  const gap = !me ? "Sign in to see your position" : above ? (above.points - me.points) + " pts behind " + above.playerName : "You lead the championship";
+  const list = standings.slice(0,5).map((r,i) => {
+    const change = (oldRank.get(r.playerId) || i+1) - (i+1);
+    const marker = change > 0 ? "↑" + change : change < 0 ? "↓" + Math.abs(change) : "—";
+    return '<div class="battle-table-row ' + (currentUser && r.playerId === currentUser.playerId ? "is-you" : "") + '"><span class="battle-rank">#' + (i+1) + '</span><strong>' + escapeHtml(r.playerName) + '</strong><span class="battle-movement">' + marker + '</span><b>' + r.points + ' pts</b></div>';
+  }).join("");
+  el.innerHTML = '<div class="battle-feature-grid">' +
+    '<div class="battle-feature"><span>YOUR POSITION</span><strong>' + (myRank ? "#" + myRank : "—") + '</strong><small>' + (me ? movementText : "No scored results yet") + '</small></div>' +
+    '<div class="battle-feature"><span>YOUR LATEST ROUND</span><strong>' + (me ? (latestPoints.get(me.playerId) || 0) + " pts" : "—") + '</strong><small>' + escapeHtml(roundName) + '</small></div>' +
+    '<div class="battle-feature"><span>CHAMPIONSHIP GAP</span><strong>' + (above ? (above.points - me.points) + " pts" : me ? "P1" : "—") + '</strong><small>' + escapeHtml(gap) + '</small></div>' +
+    '<div class="battle-feature"><span>BIGGEST MOVER</span><strong>' + (leader ? escapeHtml(leader.playerName) : "—") + '</strong><small>' + (leader && leader.change ? (leader.change > 0 ? "+" : "") + leader.change + " places" : "No position changes") + '</small></div>' +
+    '</div><div class="battle-table">' + list + '</div>' +
+    '<div class="battle-round-footer">Latest round winner: <strong>' + escapeHtml(winners.map(s => s.playerName || s.playerId).join(" & ")) + '</strong> · ' + roundTop + ' pts</div>';
 }
 
 function renderHomeRecentPerformance() {
@@ -6174,6 +6263,7 @@ function renderLeaderboardPage() {
   `;
 
   renderCompetitionHighlights(rows);
+  renderChampionshipBattleCentre();
 
   const raceMap = {};
   scores.forEach(score => {
