@@ -1963,6 +1963,87 @@ body.dark-mode .team,body.dark-mode .hint,body.dark-mode .settings-description,b
 body.dark-mode .loading-row,body.dark-mode .empty-state{color:#a9adb7}
 @media(max-width:800px){.settings-layout,.rules-grid{grid-template-columns:1fr}.profile-shortcuts-card{grid-column:auto}}
 
+
+/* 2027 F1 dashboard visual system — inspired by the reference, keeping existing features */
+body.dark-mode{
+  background:radial-gradient(ellipse at 78% -8%,rgba(225,6,0,.13),transparent 34rem),#090a0d!important;
+  color:#f4f5f7!important;
+}
+body.dark-mode main{color:#f4f5f7}
+body.dark-mode .app-page>.page-heading{margin-bottom:24px}
+body.dark-mode .page-heading h1{font-size:clamp(30px,4vw,42px);letter-spacing:-1.3px}
+body.dark-mode .page-heading p{color:#9297a1}
+body.dark-mode .card,
+body.dark-mode .admin-dashboard-section,
+body.dark-mode .admin-dashboard-checklist{
+  background:linear-gradient(145deg,#15171c,#101115)!important;
+  border:1px solid #292c33!important;
+  border-radius:16px!important;
+  box-shadow:0 12px 30px rgba(0,0,0,.18)!important;
+  color:#f4f5f7!important;
+}
+body.dark-mode .hero-card{
+  background:linear-gradient(112deg,#17191f 0%,#101115 68%,#210d0d 100%)!important;
+  border:1px solid #292c33!important;border-radius:18px!important;
+  box-shadow:0 16px 38px rgba(0,0,0,.22)!important;
+}
+body.dark-mode .hero-copy h1{letter-spacing:-1.2px}
+body.dark-mode .hero-copy p,body.dark-mode .muted{color:#9da2ac!important}
+body.dark-mode .dashboard-grid{gap:16px;margin-top:16px}
+body.dark-mode .next-race-card,body.dark-mode .my-standing-card,
+body.dark-mode .leaderboard-preview-card{padding:22px!important}
+body.dark-mode .next-race-card{background:linear-gradient(135deg,#191b21,#111216)!important}
+body.dark-mode .dashboard-race-name{font-size:clamp(25px,3vw,34px);letter-spacing:-.9px}
+body.dark-mode .race-timeline div{background:#202229!important;border:1px solid #30333a}
+body.dark-mode .race-timeline span,body.dark-mode .section-kicker{color:#ff514b!important}
+body.dark-mode .standing-position{font-size:48px}
+body.dark-mode .leaderboard-row{border:1px solid transparent;border-radius:11px;transition:background .16s,border-color .16s}
+body.dark-mode .leaderboard-row:hover{background:#202229!important;border-color:#30333a}
+body.dark-mode .leaderboard-row.me{background:rgba(225,6,0,.12)!important;border-color:rgba(225,6,0,.25)}
+body.dark-mode .rank-badge,body.dark-mode .player-cell,body.dark-mode .points-cell{color:#f4f5f7}
+body.dark-mode .admin-dashboard-welcome{
+  padding:25px 26px;border:1px solid #352326;border-radius:17px;
+  background:linear-gradient(110deg,#210d0e 0%,#17171c 58%,#111216 100%);
+  box-shadow:0 12px 30px rgba(0,0,0,.18)
+}
+body.dark-mode .admin-dashboard-welcome .eyebrow{color:#ff514b}
+body.dark-mode .admin-dashboard-stat{
+  background:linear-gradient(145deg,#191b21,#121317)!important;
+  border:1px solid #2b2e35!important;border-radius:14px!important;
+  padding:19px;min-height:132px
+}
+body.dark-mode .admin-dashboard-stat strong{font-size:34px;color:#fff}
+body.dark-mode .admin-dashboard-stat span{color:#aeb2bb!important;text-transform:uppercase;font-size:10px;letter-spacing:.1em}
+body.dark-mode .admin-dashboard-section{padding:20px!important;gap:16px}
+body.dark-mode .admin-dashboard-section h3{font-size:19px;letter-spacing:-.3px}
+body.dark-mode .admin-dashboard-action{
+  background:linear-gradient(145deg,#191b21,#121317)!important;
+  border:1px solid #2b2e35!important;border-radius:13px!important;padding:17px
+}
+body.dark-mode .admin-dashboard-action:hover{border-color:#a92727!important;background:#201719!important}
+body.dark-mode .admin-action-icon{background:rgba(225,6,0,.15);color:#ff514b}
+body.dark-mode .admin-management-card{background:linear-gradient(145deg,#17191e,#111216)!important}
+body.dark-mode .admin-management-row{background:#17191e!important;border-color:#30333a!important}
+body.dark-mode .admin-management-row:hover{background:#1d2026!important;border-color:#8f2929!important}
+body.dark-mode .admin-subview-heading{background:linear-gradient(110deg,rgba(225,6,0,.13),#15171c 65%)!important;border-color:#343039!important}
+body.dark-mode .admin-editor{background:#121419!important;border-color:#493033!important}
+body.dark-mode .admin-section-title{border-color:#30333a}
+body.dark-mode .admin-section-title h2,body.dark-mode .admin-subview-heading h2{color:#f4f5f7}
+body.dark-mode .admin-row-actions button{background:#24272e!important;color:#f4f5f7!important;border-color:#393d46!important}
+body.dark-mode .admin-row-actions button:hover{border-color:#e10600!important;color:#ff625c!important}
+body.dark-mode .primary-button{background:#e10600!important;color:#fff!important;box-shadow:0 7px 18px rgba(225,6,0,.22)}
+body.dark-mode .primary-button:hover{background:#f01810!important}
+@media(max-width:850px){
+  body.dark-mode .admin-dashboard-stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+  body.dark-mode .admin-dashboard-actions{grid-template-columns:1fr}
+}
+@media(max-width:700px){
+  body.dark-mode .hero-card{padding:22px!important}
+  body.dark-mode .next-race-card,body.dark-mode .my-standing-card,body.dark-mode .leaderboard-preview-card{padding:17px!important}
+  body.dark-mode .admin-dashboard-welcome{padding:19px}
+  body.dark-mode .admin-dashboard-section{padding:15px!important}
+}
+
 </style>
 
 </head>
