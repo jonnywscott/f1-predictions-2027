@@ -2340,6 +2340,24 @@ body.dark-mode .rivalry-feature{background:#191b21;border-color:#30333a}
 
 
 
+
+/* Paddock Social Hub */
+.paddock-social-grid{display:grid;grid-template-columns:1fr 1fr;gap:22px}
+.paddock-social-grid h3{font-size:15px;margin:0 0 12px}
+.hof-winner{display:flex;align-items:center;gap:12px;padding:13px;background:var(--soft);border:1px solid var(--line);border-radius:12px;margin-bottom:9px}
+.hof-trophy{width:38px;height:38px;display:grid;place-items:center;background:#fff0cf;border-radius:10px;font-size:19px;flex:none}
+.hof-winner strong{display:block;font-size:14px}
+.hof-winner small{display:block;color:var(--muted);font-size:11px;margin-top:3px}
+.lead-timeline{display:grid;gap:8px}
+.lead-timeline-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;padding:9px 11px;border-left:3px solid var(--f1-red);background:var(--soft);border-radius:0 9px 9px 0}
+.lead-timeline-row strong{font-size:12px}
+.lead-timeline-row small{display:block;color:var(--muted);font-size:10px;margin-top:3px}
+.lead-timeline-row b{font-size:12px;white-space:nowrap}
+.paddock-share{margin-top:18px;padding:15px;background:#111;color:white;border-radius:12px;display:flex;justify-content:space-between;align-items:center;gap:12px}
+.paddock-share p{margin:4px 0 0;color:rgba(255,255,255,.65);font-size:12px}
+.paddock-share button{border:0;border-radius:8px;padding:10px 13px;background:var(--f1-red);color:white;font-weight:900;cursor:pointer;white-space:nowrap}
+@media(max-width:760px){.paddock-social-grid{grid-template-columns:1fr}.paddock-share{align-items:flex-start;flex-direction:column}}
+
 /* Season Records & Prediction Lab */
 .season-records-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:22px}
 .season-record-tile{background:var(--soft);border:1px solid var(--line);border-radius:12px;padding:14px;min-width:0}
@@ -2664,6 +2682,10 @@ Other Players
       <div class="page-heading leaderboard-page-heading"><div><div class="eyebrow">CHAMPIONSHIP</div><h1>Leaderboard</h1><p>Every point counts. See who's leading the 2027 prediction championship.</p></div><button class="secondary-button export-button" type="button" onclick="exportChampionshipCsv()">↓ Export CSV</button></div>
       <div class="card leaderboard-card">
         <div id="leaderboardTable" class="table-wrap"><div class="loading-row">Loading leaderboard...</div></div>
+      </div>
+      <div class="card paddock-social-hub-card">
+        <div class="section-heading-row"><div><div class="section-kicker">THE PADDOCK SOCIAL CLUB</div><h2>Hall of Fame &amp; Championship Story</h2></div><span class="form-guide-note">2027 season</span></div>
+        <div id="paddockSocialHub"><div class="loading-row">Loading the season story...</div></div>
       </div>
       <div class="card weekly-awards-card">
         <div class="section-heading-row"><div><div class="section-kicker">THE PODIUM CLUB</div><h2>Weekly Awards</h2></div><span class="form-guide-note">Latest scored Grand Prix</span></div>
@@ -7115,6 +7137,94 @@ function renderPredictionHeatmap(raceId,playerId,sessionKey) {
     '</tbody></table></div>';
 }
 
+
+function getPaddockSeasonRounds() {
+  const scoreGroups=new Map();
+  (scores||[]).forEach(score=>{
+    if(!scoreGroups.has(score.raceId))scoreGroups.set(score.raceId,[]);
+    scoreGroups.get(score.raceId).push(score);
+  });
+  const raceById=new Map((races||[]).map(race=>[race.raceId,race]));
+  return [...scoreGroups.entries()].map(([raceId,entries])=>{
+    const race=raceById.get(raceId);
+    const raw=race&&(race.raceStart||race.qualifyingStart||race.sprintStart||race.sprintQualifyingStart);
+    const parsed=raw?new Date(raw).getTime():NaN;
+    return {raceId,raceName:race?(race.race||raceId):raceId,date:Number.isFinite(parsed)?parsed:-Infinity,entries};
+  }).sort((a,b)=>a.date-b.date||String(a.raceId).localeCompare(String(b.raceId)));
+}
+
+function renderPaddockSocialHub() {
+  const el=document.getElementById('paddockSocialHub');
+  if(!el)return;
+  const rounds=getPaddockSeasonRounds();
+  if(!rounds.length){el.innerHTML='<div class="empty-state">The Hall of Fame and championship story will begin after the first scored Grand Prix.</div>';return;}
+
+  const playerNames=new Map();
+  (scores||[]).forEach(score=>playerNames.set(score.playerId,score.playerName||score.playerId));
+  const allRows=getLeaderboardRows();
+  const seasonChampion=allRows[0];
+  const roundWinners=rounds.map(round=>{
+    const high=Math.max(...round.entries.map(entry=>Number(entry.totalPoints)||0));
+    return {round,winners:round.entries.filter(entry=>(Number(entry.totalPoints)||0)===high),high};
+  });
+  const roundWinCounts=new Map();
+  roundWinners.forEach(item=>item.winners.forEach(winner=>roundWinCounts.set(winner.playerId,(roundWinCounts.get(winner.playerId)||0)+1)));
+  const mostWins=[...roundWinCounts.entries()].sort((a,b)=>b[1]-a[1])[0];
+  const biggestRound=rounds.flatMap(round=>round.entries.map(entry=>({...entry,raceName:round.raceName}))).sort((a,b)=>(Number(b.totalPoints)||0)-(Number(a.totalPoints)||0))[0];
+
+  const cumulative=new Map();
+  const timeline=[];
+  let previousLeader=null;
+  rounds.forEach(round=>{
+    round.entries.forEach(entry=>cumulative.set(entry.playerId,(cumulative.get(entry.playerId)||0)+(Number(entry.totalPoints)||0)));
+    const ranking=[...cumulative.entries()].sort((a,b)=>b[1]-a[1]||String(playerNames.get(a[0])||a[0]).localeCompare(String(playerNames.get(b[0])||b[0])));
+    if(!ranking.length)return;
+    const leader=ranking[0][0];
+    timeline.push({raceName:round.raceName,leader:playerNames.get(leader)||leader,points:ranking[0][1],changed:leader!==previousLeader});
+    previousLeader=leader;
+  });
+  const changes=timeline.filter((item,index)=>index===0||item.changed);
+  const latestRound=rounds[rounds.length-1];
+  const latestTop=Math.max(...latestRound.entries.map(entry=>Number(entry.totalPoints)||0));
+  const latestWinners=latestRound.entries.filter(entry=>(Number(entry.totalPoints)||0)===latestTop);
+  const latestWinnerNames=latestWinners.map(entry=>entry.playerName||entry.playerId).join(' & ');
+  const summary='F1 Predictions 2027 — '+latestRound.raceName+'\nWeekend winner: '+latestWinnerNames+' ('+latestTop+' points)\n\nChampionship standings:\n'+allRows.map((row,index)=>(index+1)+'. '+row.playerName+' — '+row.points+' points').join('\n')+'\n\nSee you at the next Grand Prix!';
+  window.f1LatestRaceSummary=summary;
+
+  let winnersHtml='';
+  winnersHtml+='<div class="hof-winner"><div class="hof-trophy">🏆</div><div><strong>'+escapeHtml(seasonChampion?seasonChampion.playerName:'—')+'</strong><small>Championship leader · '+(seasonChampion?seasonChampion.points:0)+' points</small></div></div>';
+  if(mostWins)winnersHtml+='<div class="hof-winner"><div class="hof-trophy">🥇</div><div><strong>'+escapeHtml(playerNames.get(mostWins[0])||mostWins[0])+'</strong><small>Most weekend wins · '+mostWins[1]+' '+(mostWins[1]===1?'win':'wins')+'</small></div></div>';
+  if(biggestRound)winnersHtml+='<div class="hof-winner"><div class="hof-trophy">🚀</div><div><strong>'+escapeHtml(biggestRound.playerName||biggestRound.playerId)+'</strong><small>Highest single-round score · '+(Number(biggestRound.totalPoints)||0)+' points at '+escapeHtml(biggestRound.raceName)+'</small></div></div>';
+  winnersHtml+='<p class="intel-note">These are live 2027 season honours, not historical records from previous seasons.</p>';
+  const timelineHtml=changes.length?'<div class="lead-timeline">'+changes.map(item=>'<div class="lead-timeline-row"><div><strong>'+escapeHtml(item.leader)+'</strong><small>'+(item.changed?'Took the championship lead':'Led after the opening scored round')+' · '+escapeHtml(item.raceName)+'</small></div><b>'+item.points+' pts</b></div>').join('')+'</div>':'<div class="empty-state">The championship lead timeline will appear as rounds are scored.</div>';
+
+  el.innerHTML='<div class="paddock-social-grid"><div><h3>2027 Hall of Fame</h3>'+winnersHtml+'</div><div><h3>Championship lead changes</h3>'+timelineHtml+'</div></div>'+
+    '<div class="paddock-share"><div><strong>Share the latest race recap</strong><p>'+escapeHtml(latestRound.raceName)+' · '+escapeHtml(latestWinnerNames)+' won with '+latestTop+' points</p></div><button type="button" onclick="shareLatestRaceSummary()">↗ Copy recap</button></div>';
+}
+
+async function shareLatestRaceSummary() {
+  const summary=window.f1LatestRaceSummary;
+  if(!summary){showMessage('There is no race recap to share yet.','error');return;}
+  try {
+    if(navigator.clipboard && navigator.clipboard.writeText) await navigator.clipboard.writeText(summary);
+    else {
+      const field=document.createElement('textarea');
+      field.value=summary;
+      field.setAttribute('readonly','');
+      field.style.position='fixed';
+      field.style.opacity='0';
+      document.body.appendChild(field);
+      field.select();
+      const copied=document.execCommand('copy');
+      field.remove();
+      if(!copied)throw new Error('Clipboard unavailable');
+    }
+    showMessage('Race recap copied. Ready to share!','success');
+  } catch(error) {
+    showMessage('Could not copy the recap on this device.','error');
+  }
+}
+
 function renderLeaderboardPage() {
   if (currentPage !== 'leaderboard') return;
   const table = document.getElementById('leaderboardTable');
@@ -7128,6 +7238,7 @@ function renderLeaderboardPage() {
     renderRivalryCentre(rows);
     renderPredictionIntelligence();
     renderSeasonRecordsLab();
+    renderPaddockSocialHub();
     return;
   }
 
@@ -7154,6 +7265,7 @@ function renderLeaderboardPage() {
   renderRivalryCentre(rows);
   renderPredictionIntelligence();
   renderSeasonRecordsLab();
+  renderPaddockSocialHub();
   renderChampionshipBattleCentre();
   renderChampionshipFormGuide(rows);
 
