@@ -6117,9 +6117,51 @@ function renderRaceDetail(race) {
       </div>
       ${isTrue(race.sprint)?'<div class="card"><div class="section-heading-row"><div><div class="section-kicker">OFFICIAL RESULT</div><h2>Sprint</h2></div></div>'+renderRaceDetailList(officialSprint,officialSprint.length?'':'Sprint results have not been added yet.','sprintPosition')+'</div>':''}
       ${isTrue(race.sprint)?'<div class="card"><div class="section-heading-row"><div><div class="section-kicker">OFFICIAL RESULT</div><h2>Sprint qualifying</h2></div></div>'+renderRaceDetailList(officialSprintQuali,officialSprintQuali.length?'':'Sprint qualifying results have not been added yet.','sprintQualifyingPosition')+'</div>':''}
-    </div>`;
+    </div>
+    ${renderRaceWeekendScorecard(race)}
+    ${renderRaceWeekendReport(race)}
+`;
 }
 
+function renderRaceWeekendScorecard(race) {
+  const raceScores = scores.filter(score => score.raceId === race.raceId)
+    .sort((a,b) => (Number(b.totalPoints)||0) - (Number(a.totalPoints)||0));
+  if (!raceScores.length) return '<div class="card weekend-scorecard"><div class="section-kicker">SESSION-BY-SESSION SCORING</div><h2>Weekend points table</h2><div class="empty-state">Session points will appear here once this weekend has been scored.</div></div>';
+  const sessions = [
+    {key:'qualifyingPoints',label:'Qualifying'},
+    ...(isTrue(race.sprint) ? [{key:'sprintQualifyingPoints',label:'Sprint Q'},{key:'sprintPoints',label:'Sprint'}] : []),
+    {key:'racePoints',label:'Grand Prix'}
+  ];
+  const rows = raceScores.map(score => '<tr><td><strong>'+escapeHtml(score.playerName || 'Player')+'</strong></td>'+
+    sessions.map(session=>'<td class="number">'+(Number(score[session.key])||0)+'</td>').join('')+
+    '<td class="number"><strong>'+(Number(score.totalPoints)||0)+'</strong></td></tr>').join('');
+  return '<div class="card weekend-scorecard"><div class="section-heading-row"><div><div class="section-kicker">SESSION-BY-SESSION SCORING</div><h2>Weekend points table</h2></div><span class="weekend-result-tag">Scores published</span></div><div class="table-wrap"><table class="intel-table"><thead><tr><th>Player</th>'+sessions.map(session=>'<th class="number">'+session.label+'</th>').join('')+'<th class="number">Total</th></tr></thead><tbody>'+rows+'</tbody></table></div></div>';
+}
+
+function renderRaceWeekendReport(race) {
+  const raceScores = scores.filter(score => score.raceId === race.raceId);
+  if (!raceScores.length) return '';
+  const leader = [...raceScores].sort((a,b)=>(Number(b.totalPoints)||0)-(Number(a.totalPoints)||0))[0];
+  const myScore = currentUser ? raceScores.find(score=>score.playerId===currentUser.playerId) : null;
+  const sessions = [
+    {key:'qualifyingPoints',label:'Qualifying'},
+    ...(isTrue(race.sprint) ? [{key:'sprintQualifyingPoints',label:'Sprint qualifying'},{key:'sprintPoints',label:'Sprint'}] : []),
+    {key:'racePoints',label:'Grand Prix'}
+  ];
+  const strongest = myScore ? [...sessions].sort((a,b)=>(Number(myScore[b.key])||0)-(Number(myScore[a.key])||0))[0] : null;
+  const playerIds = [...new Set(scores.map(score=>score.playerId))];
+  const totalFor = (playerId, excludeRace) => scores.filter(score=>score.playerId===playerId && (!excludeRace || score.raceId!==race.raceId)).reduce((sum,score)=>sum+(Number(score.totalPoints)||0),0);
+  const before = playerIds.map(playerId=>({playerId,points:totalFor(playerId,true)})).sort((a,b)=>b.points-a.points);
+  const after = playerIds.map(playerId=>({playerId,points:totalFor(playerId,false)})).sort((a,b)=>b.points-a.points);
+  const movement = currentUser ? before.findIndex(row=>row.playerId===currentUser.playerId)-after.findIndex(row=>row.playerId===currentUser.playerId) : 0;
+  const movementText = !myScore ? '' : movement>0 ? 'Up '+movement+' place'+(movement===1?'':'s') : movement<0 ? 'Down '+Math.abs(movement)+' place'+(movement===-1?'':'s') : 'No change';
+  return '<div class="card weekend-post-race-report"><div class="section-kicker">POST-RACE REPORT</div><h2>Weekend debrief</h2><div class="weekend-report-grid">'+
+    '<div><span>Weekend winner</span><strong>'+escapeHtml(leader.playerName||'Player')+'</strong><small>'+(Number(leader.totalPoints)||0)+' points</small></div>'+
+    (myScore?'<div><span>Your score</span><strong>'+(Number(myScore.totalPoints)||0)+' pts</strong><small>'+(strongest?(Number(myScore[strongest.key])||0)+' in '+strongest.label:'')+'</small></div>':'')+
+    (myScore?'<div><span>Championship movement</span><strong>'+movementText+'</strong><small>Compared with standings before this round</small></div>':'')+
+    '</div></div>';
+}
+}
 function openRacePredictions(raceId) {
   const race=races.find(r=>r.raceId===raceId);
   if(!race || isRaceOccurred(race)) return;
