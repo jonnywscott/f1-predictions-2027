@@ -7059,12 +7059,16 @@ function renderSeasonRecordsLab() {
     {label:'Best accuracy rate',value:topAccuracy?topAccuracy.name+' · '+Math.round(topAccuracy.rate*100)+'%':'—',detail:topAccuracy?topAccuracy.exact+' exact from '+topAccuracy.attempts+' comparable predictions':'At least five checked predictions required'}
   ];
 
-  const completedRaces=(races||[]).filter(r=>resultByRace.has(r.raceId) && Array.isArray(resultByRace.get(r.raceId).results));
+  const completedRaces=(races||[]).filter(r=>resultByRace.has(r.raceId) && Array.isArray(resultByRace.get(r.raceId).results)).sort((a,b)=>{
+    const dateValue=r=>r.raceStart||r.qualifyingStart||r.sprintStart||r.sprintQualifyingStart;
+    const time=r=>{const value=dateValue(r);const parsed=value?new Date(value).getTime():NaN;return Number.isFinite(parsed)?parsed:-Infinity;};
+    return time(b)-time(a);
+  });
   const previousRace=document.getElementById('heatmapRaceSelect')?.value;
   const previousPlayer=document.getElementById('heatmapPlayerSelect')?.value;
   const previousSession=document.getElementById('heatmapSessionSelect')?.value;
   const defaultPlayer=currentUser && playerMap.has(currentUser.playerId)?currentUser.playerId:(players[0]?.id||'');
-  const selectedRace=completedRaces.some(r=>r.raceId===previousRace)?previousRace:(completedRaces[completedRaces.length-1]?.raceId||'');
+  const selectedRace=completedRaces.some(r=>r.raceId===previousRace)?previousRace:(completedRaces[0]?.raceId||'');
   const selectedPlayer=players.some(p=>p.id===previousPlayer)?previousPlayer:defaultPlayer;
   const selectedSession=sessionDefs.some(session=>session.key===previousSession)?previousSession:'racePosition';
 
