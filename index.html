@@ -2285,6 +2285,37 @@ body.dark-mode .weekend-session strong,body.dark-mode .weekend-entry-stat strong
   .prediction-deadline-clock{font-size:12px}
 }
 
+
+/* Personal prediction accuracy analysis */
+.accuracy-analysis-card{margin-top:18px}
+.accuracy-sample-size{font-size:11px;font-weight:800;color:var(--muted);white-space:nowrap}
+.accuracy-summary-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:18px 0 22px}
+.accuracy-summary-stat{display:flex;flex-direction:column;gap:5px;padding:14px;border:1px solid var(--border);border-radius:12px;background:var(--surface)}
+.accuracy-summary-stat strong{font-size:26px;line-height:1;font-weight:900;letter-spacing:-.8px}
+.accuracy-summary-stat span{font-size:11px;font-weight:800}
+.accuracy-summary-stat small{font-size:10px;color:var(--muted)}
+.accuracy-session-list{display:flex;flex-direction:column;gap:15px}
+.accuracy-session-row{display:grid;grid-template-columns:minmax(115px,1fr) auto;gap:8px 14px;align-items:center}
+.accuracy-session-name{display:flex;flex-direction:column;gap:3px}
+.accuracy-session-name strong{font-size:12px}
+.accuracy-session-name small{font-size:10px;color:var(--muted)}
+.accuracy-session-metrics{display:flex;gap:15px}
+.accuracy-session-metrics span{display:flex;flex-direction:column;align-items:flex-end;gap:2px;min-width:38px}
+.accuracy-session-metrics b{font-size:12px;font-weight:900;font-variant-numeric:tabular-nums}
+.accuracy-session-metrics small{font-size:9px;color:var(--muted);white-space:nowrap}
+.accuracy-session-track{grid-column:1/-1;height:5px;border-radius:99px;background:var(--border);overflow:hidden}
+.accuracy-session-track i{display:block;height:100%;border-radius:99px;background:var(--accent,#d71920)}
+.accuracy-footnote{margin:17px 0 0;font-size:10px;line-height:1.5;color:var(--muted)}
+@media(max-width:520px){
+  .accuracy-summary-grid{gap:7px}
+  .accuracy-summary-stat{padding:11px 9px}
+  .accuracy-summary-stat strong{font-size:22px}
+  .accuracy-summary-stat span{font-size:10px}
+  .accuracy-session-row{grid-template-columns:1fr}
+  .accuracy-session-metrics{justify-content:space-between}
+  .accuracy-session-metrics span{align-items:flex-start}
+}
+
 </style>
 
 </head>
@@ -6593,6 +6624,7 @@ function renderStatsPage() {
       </tbody></table></div>
     </div>`;
   renderPersonalPointsBreakdown();
+  renderPersonalAccuracyAnalysis();
   populateHeadToHead();
 }
 
@@ -6624,6 +6656,103 @@ function renderPersonalPointsBreakdown() {
     '<div class="points-breakdown-list">' + rows + '</div>' +
     '<div class="points-breakdown-footer"><span>Podium bonus <strong>+' + podium + '</strong></span><span>Penalties <strong>' + penalty + '</strong></span></div></div>'
   );
+}
+
+
+function getPersonalPredictionAccuracy() {
+  if (!currentUser) return null;
+
+  const sessionDefinitions = [
+    { key: 'qualifyingPosition', label: 'Qualifying' },
+    { key: 'sprintQualifyingPosition', label: 'Sprint qualifying' },
+    { key: 'sprintPosition', label: 'Sprint' },
+    { key: 'racePosition', label: 'Grand Prix' }
+  ];
+  const personalPredictions = predictions.filter(p => p.playerId === currentUser.playerId);
+  const raceResultMap = new Map((raceResults || []).map(r => [r.raceId, r]));
+  const sessions = sessionDefinitions.map(session => {
+    let attempts = 0;
+    let exact = 0;
+    let withinOne = 0;
+    let withinThree = 0;
+    let totalError = 0;
+
+    personalPredictions.forEach(prediction => {
+      const official = raceResultMap.get(prediction.raceId);
+      if (!official || !Array.isArray(official.results)) return;
+      const predictedPosition = Number(prediction[session.key]);
+      if (!Number.isInteger(predictedPosition) || predictedPosition < 1) return;
+      const result = official.results.find(row => row.driverId === prediction.driverId);
+      const actualPosition = result ? Number(result[session.key]) : NaN;
+      if (!Number.isInteger(actualPosition) || actualPosition < 1) return;
+
+      const difference = Math.abs(predictedPosition - actualPosition);
+      attempts += 1;
+      totalError += difference;
+      if (difference === 0) exact += 1;
+      if (difference <= 1) withinOne += 1;
+      if (difference <= 3) withinThree += 1;
+    });
+
+    return {
+      ...session,
+      attempts,
+      exact,
+      withinOne,
+      withinThree,
+      averageError: attempts ? totalError / attempts : null
+    };
+  });
+
+  const total = sessions.reduce((sum, session) => sum + session.attempts, 0);
+  const exact = sessions.reduce((sum, session) => sum + session.exact, 0);
+  const withinOne = sessions.reduce((sum, session) => sum + session.withinOne, 0);
+  const withinThree = sessions.reduce((sum, session) => sum + session.withinThree, 0);
+  const totalError = sessions.reduce((sum, session) => sum + (session.averageError || 0) * session.attempts, 0);
+
+  return {
+    sessions: sessions.filter(session => session.attempts > 0),
+    total,
+    exact,
+    withinOne,
+    withinThree,
+    averageError: total ? totalError / total : null
+  };
+}
+
+function renderPersonalAccuracyAnalysis() {
+  const container = document.getElementById('statsContent');
+  if (!container || !currentUser) return;
+
+  const accuracy = getPersonalPredictionAccuracy();
+  if (!accuracy || !accuracy.total) {
+    container.insertAdjacentHTML('beforeend',
+      '<div class="card accuracy-analysis-card"><div class="section-heading-row"><div><div class="section-kicker">PREDICTION QUALITY</div><h2>How accurate are you?</h2></div></div>' +
+      '<div class="empty-state">Your prediction accuracy will appear once your predictions can be compared with official session results.</div></div>');
+    return;
+  }
+
+  const percentage = value => Math.round(value / accuracy.total * 100);
+  const sessionRows = accuracy.sessions.map(session => {
+    const exactRate = percentage(session.exact);
+    const withinOneRate = Math.round(session.withinOne / session.attempts * 100);
+    return '<div class="accuracy-session-row">' +
+      '<div class="accuracy-session-name"><strong>' + session.label + '</strong><small>' + session.attempts + ' driver predictions checked</small></div>' +
+      '<div class="accuracy-session-metrics"><span><b>' + session.exact + '</b><small>Exact</small></span>' +
+      '<span><b>' + withinOneRate + '%</b><small>Within 1</small></span>' +
+      '<span><b>' + session.averageError.toFixed(1) + '</b><small>Avg. places off</small></span></div>' +
+      '<div class="accuracy-session-track"><i style="width:' + exactRate + '%"></i></div></div>';
+  }).join('');
+
+  container.insertAdjacentHTML('beforeend',
+    '<div class="card accuracy-analysis-card"><div class="section-heading-row"><div><div class="section-kicker">PREDICTION QUALITY</div><h2>How accurate are you?</h2></div>' +
+    '<span class="accuracy-sample-size">' + accuracy.total + ' predictions checked</span></div>' +
+    '<div class="accuracy-summary-grid">' +
+    '<div class="accuracy-summary-stat"><strong>' + accuracy.exact + '</strong><span>Exact positions</span><small>' + percentage(accuracy.exact) + '% of predictions</small></div>' +
+    '<div class="accuracy-summary-stat"><strong>' + accuracy.withinOne + '</strong><span>Within 1 place</span><small>' + percentage(accuracy.withinOne) + '% of predictions</small></div>' +
+    '<div class="accuracy-summary-stat"><strong>' + accuracy.averageError.toFixed(1) + '</strong><span>Average positions off</span><small>Lower is better</small></div>' +
+    '</div><div class="accuracy-session-list">' + sessionRows + '</div>' +
+    '<p class="accuracy-footnote">Accuracy is calculated by comparing each saved driver prediction with the official result for that session. Only positions with both a prediction and an official result are included.</p></div>');
 }
 
 function populateHeadToHead() {
