@@ -2120,6 +2120,17 @@ body.dark-mode .weekend-session strong,body.dark-mode .weekend-entry-stat strong
 @media(max-width:800px){.weekend-overview-grid{grid-template-columns:1fr}}
 @media(max-width:560px){.weekend-session{grid-template-columns:12px minmax(0,1fr);gap:9px}.weekend-session em{grid-column:2}}
 
+/* Phase 4 — all-player rivalry centre */
+.rivalry-summary{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:14px 0}
+.rivalry-feature{padding:15px;border:1px solid var(--line);border-radius:12px;background:var(--soft)}
+.rivalry-feature span{display:block;color:var(--muted);font-size:9px;font-weight:950;letter-spacing:.1em;text-transform:uppercase}
+.rivalry-feature strong{display:block;margin-top:7px;font-size:16px;overflow-wrap:anywhere}
+.rivalry-feature small{display:block;margin-top:4px;color:var(--muted);font-size:11px}
+.rivalry-table .rivalry-record{font-weight:900;white-space:nowrap}
+.rivalry-table .rivalry-edge{color:var(--muted);font-size:11px}
+body.dark-mode .rivalry-feature{background:#191b21;border-color:#30333a}
+@media(max-width:560px){.rivalry-summary{grid-template-columns:1fr}.rivalry-table th,.rivalry-table td{padding:9px 7px;font-size:11px}}
+
 /* Championship competition highlights */
 .competition-highlights-grid {
   display: grid;
@@ -2604,6 +2615,11 @@ Other Players
       <div class="page-heading leaderboard-page-heading"><div><div class="eyebrow">CHAMPIONSHIP</div><h1>Leaderboard</h1><p>Every point counts. See who's leading the 2027 prediction championship.</p></div><button class="secondary-button export-button" type="button" onclick="exportChampionshipCsv()">↓ Export CSV</button></div>
       <div class="card leaderboard-card">
         <div id="leaderboardTable" class="table-wrap"><div class="loading-row">Loading leaderboard...</div></div>
+      </div>
+      <div class="card rivalry-centre-card">
+        <div class="section-heading-row"><div><div class="section-kicker">THE RIVALRIES</div><h2>Rivalry Centre</h2></div><span class="form-guide-note">Scored rounds only</span></div>
+        <p class="muted">Every player matchup, compared round by round. Tied scores count as a draw.</p>
+        <div id="rivalryCentre"><div class="loading-row">Loading rivalries...</div></div>
       </div>
       <div class="competition-highlights-card card">
         <div class="section-heading-row"><div><div class="section-kicker">THE PADDOCK</div><h2>Championship honours</h2></div></div>
@@ -6510,6 +6526,93 @@ function renderCompetitionHighlights(rows) {
   `).join('');
 }
 
+function renderRivalryCentre(rows) {
+  const el = document.getElementById('rivalryCentre');
+  if (!el) return;
+  if (!rows || rows.length < 2 || !scores.length) {
+    el.innerHTML = '<div class="empty-state">Rivalries will appear once at least two players have scored a round.</div>';
+    return;
+  }
+
+  // Build one score per player per scored round, using the same totalPoints
+  // that feeds the official championship leaderboard.
+  const scoreByPlayer = new Map();
+  scores.forEach(score => {
+    if (!scoreByPlayer.has(score.playerId)) scoreByPlayer.set(score.playerId, new Map());
+    scoreByPlayer.get(score.playerId).set(score.raceId, Number(score.totalPoints) || 0);
+  });
+
+  const matchups = [];
+  for (let i = 0; i < rows.length; i++) {
+    for (let j = i + 1; j < rows.length; j++) {
+      const playerA = rows[i];
+      const playerB = rows[j];
+      const mapA = scoreByPlayer.get(playerA.playerId) || new Map();
+      const mapB = scoreByPlayer.get(playerB.playerId) || new Map();
+      const sharedRaceIds = [...mapA.keys()].filter(raceId => mapB.has(raceId));
+      if (!sharedRaceIds.length) continue;
+
+      let winsA = 0, winsB = 0, draws = 0, pointsA = 0, pointsB = 0;
+      sharedRaceIds.forEach(raceId => {
+        const a = mapA.get(raceId), b = mapB.get(raceId);
+        pointsA += a;
+        pointsB += b;
+        if (a > b) winsA++;
+        else if (b > a) winsB++;
+        else draws++;
+      });
+
+      matchups.push({
+        playerA, playerB, winsA, winsB, draws,
+        rounds: sharedRaceIds.length,
+        pointsA, pointsB,
+        margin: Math.abs(winsA - winsB),
+        pointGap: Math.abs(pointsA - pointsB)
+      });
+    }
+  }
+
+  if (!matchups.length) {
+    el.innerHTML = '<div class="empty-state">No shared scored rounds are available for comparison yet.</div>';
+    return;
+  }
+
+  const closest = [...matchups].sort((a,b) =>
+    a.margin - b.margin || b.rounds - a.rounds || a.pointGap - b.pointGap
+  )[0];
+  const mostDominant = [...matchups].sort((a,b) =>
+    Math.max(b.winsA,b.winsB) - Math.max(a.winsA,a.winsB) ||
+    b.margin - a.margin || b.rounds - a.rounds
+  )[0];
+  const dominantWinner = mostDominant.winsA > mostDominant.winsB
+    ? mostDominant.playerA.playerName
+    : mostDominant.winsB > mostDominant.winsA
+      ? mostDominant.playerB.playerName
+      : 'No clear leader';
+  const closestRecord = closest.winsA + '-' + closest.winsB + '-' + closest.draws;
+  const dominantRecord = mostDominant.winsA + '-' + mostDominant.winsB + '-' + mostDominant.draws;
+
+  const ordered = [...matchups].sort((a,b) =>
+    a.margin - b.margin || b.rounds - a.rounds || a.pointGap - b.pointGap ||
+    a.playerA.playerName.localeCompare(b.playerA.playerName)
+  );
+
+  el.innerHTML = '<div class="rivalry-summary">' +
+    '<div class="rivalry-feature"><span>Closest rivalry</span><strong>' +
+    escapeHtml(closest.playerA.playerName) + ' vs ' + escapeHtml(closest.playerB.playerName) +
+    '</strong><small>' + closestRecord + ' · ' + closest.rounds + ' shared rounds</small></div>' +
+    '<div class="rivalry-feature"><span>Most one-sided matchup</span><strong>' +
+    escapeHtml(dominantWinner) + '</strong><small>' + dominantRecord + ' against ' +
+    escapeHtml(dominantWinner === mostDominant.playerA.playerName ? mostDominant.playerB.playerName : mostDominant.playerA.playerName) +
+    '</small></div></div>' +
+    '<div class="table-wrap"><table class="data-table rivalry-table"><thead><tr><th>Matchup</th><th class="number">W–L–D</th><th class="number">Rounds</th><th class="number">Points gap</th></tr></thead><tbody>' +
+    ordered.map(match => '<tr><td><strong>' + escapeHtml(match.playerA.playerName) + '</strong><span class="rivalry-edge"> vs </span><strong>' +
+      escapeHtml(match.playerB.playerName) + '</strong></td><td class="number rivalry-record">' +
+      match.winsA + '-' + match.winsB + '-' + match.draws + '</td><td class="number">' + match.rounds +
+      '</td><td class="number">' + match.pointGap + '</td></tr>').join('') +
+    '</tbody></table></div>';
+}
+
 function renderChampionshipFormGuide(rows) {
   const el = document.getElementById("championshipFormGuide");
   if (!el) return;
@@ -6603,6 +6706,7 @@ function renderLeaderboardPage() {
   `;
 
   renderCompetitionHighlights(rows);
+  renderRivalryCentre(rows);
   renderChampionshipBattleCentre();
   renderChampionshipFormGuide(rows);
 
