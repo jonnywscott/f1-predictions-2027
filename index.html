@@ -6581,14 +6581,16 @@ function renderRivalryCentre(rows) {
     a.margin - b.margin || b.rounds - a.rounds || a.pointGap - b.pointGap
   )[0];
   const mostDominant = [...matchups].sort((a,b) =>
-    Math.max(b.winsA,b.winsB) - Math.max(a.winsA,a.winsB) ||
-    b.margin - a.margin || b.rounds - a.rounds
+    b.margin - a.margin || Math.max(b.winsA,b.winsB) - Math.max(a.winsA,a.winsB) || b.rounds - a.rounds
   )[0];
   const dominantWinner = mostDominant.winsA > mostDominant.winsB
     ? mostDominant.playerA.playerName
     : mostDominant.winsB > mostDominant.winsA
       ? mostDominant.playerB.playerName
-      : 'No clear leader';
+      : 'Evenly matched';
+  const dominantOpponent = mostDominant.winsA > mostDominant.winsB
+    ? mostDominant.playerB.playerName
+    : mostDominant.playerA.playerName;
   const closestRecord = closest.winsA + '-' + closest.winsB + '-' + closest.draws;
   const dominantRecord = mostDominant.winsA + '-' + mostDominant.winsB + '-' + mostDominant.draws;
 
@@ -6603,7 +6605,7 @@ function renderRivalryCentre(rows) {
     '</strong><small>' + closestRecord + ' · ' + closest.rounds + ' shared rounds</small></div>' +
     '<div class="rivalry-feature"><span>Most one-sided matchup</span><strong>' +
     escapeHtml(dominantWinner) + '</strong><small>' + dominantRecord + ' against ' +
-    escapeHtml(dominantWinner === mostDominant.playerA.playerName ? mostDominant.playerB.playerName : mostDominant.playerA.playerName) +
+    escapeHtml(dominantOpponent) +
     '</small></div></div>' +
     '<div class="table-wrap"><table class="data-table rivalry-table"><thead><tr><th>Matchup</th><th class="number">W–L–D</th><th class="number">Rounds</th><th class="number">Points gap</th></tr></thead><tbody>' +
     ordered.map(match => '<tr><td><strong>' + escapeHtml(match.playerA.playerName) + '</strong><span class="rivalry-edge"> vs </span><strong>' +
