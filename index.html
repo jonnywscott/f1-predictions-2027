@@ -6667,6 +6667,32 @@ function renderWeeklyAwards(rows) {
     detail: lowestPoints + ' points this round' + (woodenSpoon.length > 1 ? ' · shared' : '')
   });
 
+  // Current winning streak: count consecutive scored rounds won, working
+  // backwards from the latest scored Grand Prix.
+  const chronologicalRaces = [...scoredRaces].sort((a,b) => raceDate(a) - raceDate(b));
+  const latestTopScore = Math.max(...latestScores.map(score => Number(score.totalPoints) || 0));
+  const latestRoundWinners = latestScores.filter(score => (Number(score.totalPoints) || 0) === latestTopScore);
+  const streaks = latestRoundWinners.map(winner => {
+    let streak = 0;
+    for (let index = chronologicalRaces.length - 1; index >= 0; index--) {
+      const group = scoreGroups.get(chronologicalRaces[index].raceId) || [];
+      if (!group.length) break;
+      const roundTop = Math.max(...group.map(score => Number(score.totalPoints) || 0));
+      const playerWon = group.some(score => score.playerId === winner.playerId && (Number(score.totalPoints) || 0) === roundTop);
+      if (!playerWon) break;
+      streak++;
+    }
+    return {playerName:winner.playerName || winner.playerId, streak};
+  });
+  const longestCurrentStreak = Math.max(0, ...streaks.map(player => player.streak));
+  const onFire = streaks.filter(player => player.streak === longestCurrentStreak && player.streak > 0);
+  awards.push({
+    icon: '🔥',
+    label: 'On Fire',
+    name: onFire.length ? onFire.map(player => player.playerName).join(' & ') : 'No active streak',
+    detail: longestCurrentStreak ? longestCurrentStreak + ' consecutive round win' + (longestCurrentStreak === 1 ? '' : 's') : 'Win a round to start a streak'
+  });
+
   const raceName = latestRace.race || latestRace.raceId;
   el.innerHTML = '<div class="weekly-awards-race">Latest awards: ' + escapeHtml(raceName) + '</div>' +
     '<div class="weekly-awards-grid">' + awards.map(award =>
@@ -6838,6 +6864,8 @@ function renderLeaderboardPage() {
   if (!rows.length) {
     table.innerHTML = '<div class="loading-row">No scores have been recorded yet.</div>';
     raceTable.innerHTML = '<div class="loading-row">Race scores will appear here once results are scored.</div>';
+    renderWeeklyAwards(rows);
+    renderRivalryCentre(rows);
     return;
   }
 
