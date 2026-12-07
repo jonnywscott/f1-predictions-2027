@@ -2182,7 +2182,7 @@ body.dark-mode .rivalry-feature{background:#191b21;border-color:#30333a}
 }
 
 /* Achievement collection */
-.achievements-grid{grid-template-columns:repeat(2,minmax(0,1fr));}
+.achievements-grid{grid-template-columns:repeat(2,minmax(0,1fr));}\n.achievement-collection-summary{grid-column:1/-1;display:flex;align-items:baseline;gap:8px;padding:0 2px 4px;color:var(--muted);font-size:12px}.achievement-collection-summary strong{font-size:22px;color:var(--text)}
 .profile-achievement{min-width:0;align-items:flex-start;transition:border-color .18s ease,background .18s ease;}
 .profile-achievement.locked{opacity:.68;background:var(--soft);}
 .profile-achievement.unlocked{border-color:rgba(19,138,75,.35);background:linear-gradient(145deg,#f1fbf5,#fff);}
@@ -3079,12 +3079,36 @@ function renderProfileSeasonStats() {
   const avg = myScores.length ? (total / myScores.length).toFixed(1) : '0.0';
   const best = myScores.reduce((a,s) => !a || (Number(s.totalPoints)||0) > (Number(a.totalPoints)||0) ? s : a, null);
   const position = mine ? rows.indexOf(mine) + 1 : '—';
-  const wins = races.filter(race => {
-    const raceRows = scores.filter(s => s.raceId === race.raceId);
-    if (!raceRows.length) return false;
-    const top = Math.max(...raceRows.map(s => Number(s.totalPoints)||0));
-    return raceRows.some(s => s.playerId === currentUser.playerId && (Number(s.totalPoints)||0) === top);
-  }).length;
+  const rounds = getPaddockSeasonRounds();
+  const roundRanks = rounds.map(round => {
+    const ordered = [...round.entries].sort((a,b) => (Number(b.totalPoints)||0) - (Number(a.totalPoints)||0));
+    const rank = ordered.findIndex(entry => entry.playerId === currentUser.playerId);
+    return { round, rank: rank < 0 ? null : rank + 1, score: ordered.find(entry => entry.playerId === currentUser.playerId) };
+  }).filter(item => item.score);
+  const wins = roundRanks.filter(item => item.rank === 1).length;
+  const podiums = roundRanks.filter(item => item.rank <= 3).length;
+  const longestStreak = (predicate) => {
+    let current = 0, longest = 0;
+    roundRanks.forEach(item => {
+      if (predicate(item)) { current++; longest = Math.max(longest,current); }
+      else current = 0;
+    });
+    return longest;
+  };
+  const winStreak = longestStreak(item => item.rank === 1);
+  const podiumStreak = longestStreak(item => item.rank !== null && item.rank <= 3);
+  const maxComeback = (() => {
+    let cumulative = new Map(), biggest = 0;
+    rounds.forEach(round => {
+      const before = [...cumulative.entries()].sort((a,b)=>b[1]-a[1]);
+      const oldRank = before.findIndex(entry => entry[0] === currentUser.playerId);
+      round.entries.forEach(entry => cumulative.set(entry.playerId,(cumulative.get(entry.playerId)||0)+(Number(entry.totalPoints)||0)));
+      const after = [...cumulative.entries()].sort((a,b)=>b[1]-a[1]);
+      const newRank = after.findIndex(entry => entry[0] === currentUser.playerId);
+      if (oldRank >= 0 && newRank >= 0) biggest = Math.max(biggest,oldRank-newRank);
+    });
+    return biggest;
+  })();
   const set=(id,value)=>{const el=document.getElementById(id);if(el)el.textContent=String(value);};
   set('profileTotalPoints',total);
   set('profileChampionshipPosition',position === '—' ? '—' : '#' + position);
@@ -3097,23 +3121,60 @@ function renderProfileSeasonStats() {
     ['Podium bonus','+'+(mine ? mine.podiumBonus : 0)],
     ['Penalties',mine ? mine.penalties : 0]
   ].map(([label,value])=>'<div class="profile-performance-item"><span>'+label+'</span><strong>'+value+'</strong></div>').join('');
+
   const achievements=document.getElementById('profileAchievements');
   if(achievements) {
     const podiumBonus = mine ? mine.podiumBonus : 0;
     const penalties = mine ? mine.penalties : 0;
+    const accuracySessions = [
+      'qualifyingPosition','sprintQualifyingPosition','sprintPosition','racePosition'
+    ];
+    let attempts = 0, exact = 0, perfectSessions = 0;
+    const officialByRace = new Map((raceResults || []).map(item => [item.raceId,item]));
+    const myPredictions = (predictions || []).filter(p => p.playerId === currentUser.playerId);
+    accuracySessions.forEach(key => {
+      const sessionGroups = new Map();
+      myPredictions.forEach(prediction => {
+        const official = officialByRace.get(prediction.raceId);
+        if (!official || !Array.isArray(official.results)) return;
+        const predicted = Number(prediction[key]);
+        const actualRow = official.results.find(result => result.driverId === prediction.driverId);
+        const actual = actualRow ? Number(actualRow[key]) : NaN;
+        if (!Number.isInteger(predicted) || predicted < 1 || !Number.isInteger(actual) || actual < 1) return;
+        attempts++;
+        if (predicted === actual) exact++;
+        if (!sessionGroups.has(prediction.raceId)) sessionGroups.set(prediction.raceId,[]);
+        sessionGroups.get(prediction.raceId).push(predicted === actual);
+      });
+      sessionGroups.forEach(matches => {
+        if (drivers.length > 0 && matches.length === drivers.length && matches.every(Boolean)) perfectSessions++;
+      });
+    });
+    const accuracyRate = attempts ? exact / attempts : 0;
     const achievementList = [
       {icon:'🚦',name:'First points',detail:'Score your first championship points',progress:total>0?1:0,target:1,unlocked:total>0},
       {icon:'🔥',name:'Regular contender',detail:'Complete 3 scored rounds',progress:myScores.length,target:3,unlocked:myScores.length>=3},
       {icon:'🏁',name:'Season veteran',detail:'Complete 10 scored rounds',progress:myScores.length,target:10,unlocked:myScores.length>=10},
       {icon:'🏆',name:'Race winner',detail:'Win a round outright or on a tie',progress:wins,target:1,unlocked:wins>=1},
-      {icon:'👑',name:'Hat-trick hero',detail:'Claim 3 round wins',progress:wins,target:3,unlocked:wins>=3},
+      {icon:'👑',name:'Hat-trick hero',detail:'Win 3 consecutive scored rounds',progress:winStreak,target:3,unlocked:winStreak>=3},
       {icon:'🥉',name:'Podium collector',detail:'Earn your first podium bonus',progress:podiumBonus>0?1:0,target:1,unlocked:podiumBonus>0},
       {icon:'🥇',name:'Championship leader',detail:'Reach the top of the standings',progress:mine&&position===1?1:0,target:1,unlocked:!!mine&&position===1},
-      {icon:'🛡️',name:'Clean campaign',detail:'Complete 3 rounds without a penalty',progress:myScores.length>=3&&penalties===0?1:Math.min(myScores.length,3),target:3,unlocked:myScores.length>=3&&penalties===0}
+      {icon:'🛡️',name:'Clean campaign',detail:'Complete 3 rounds without a penalty',progress:myScores.length>=3&&penalties===0?1:Math.min(myScores.length,3),target:3,unlocked:myScores.length>=3&&penalties===0},
+      {icon:'🎯',name:'Perfect session',detail:'Get every driver position exactly right in a session',progress:perfectSessions,target:1,unlocked:perfectSessions>=1},
+      {icon:'📈',name:'Accuracy ace',detail:'At least 40% exact from 30 checked predictions',progress:Math.min(attempts,30),target:30,unlocked:attempts>=30&&accuracyRate>=0.4},
+      {icon:'🥇',name:'Podium regular',detail:'Finish in the top three for 3 consecutive rounds',progress:podiumStreak,target:3,unlocked:podiumStreak>=3},
+      {icon:'🚀',name:'Comeback driver',detail:'Climb at least 2 championship places after a round',progress:maxComeback,target:2,unlocked:maxComeback>=2},
+      {icon:'💯',name:'Century club',detail:'Reach 100 season points',progress:total,target:100,unlocked:total>=100},
+      {icon:'🏅',name:'Double century',detail:'Reach 200 season points',progress:total,target:200,unlocked:total>=200},
+      {icon:'⭐',name:'500 club',detail:'Reach 500 season points',progress:total,target:500,unlocked:total>=500},
+      {icon:'⚡',name:'Weekend record',detail:'Score 50 or more points in one round',progress:best?Number(best.totalPoints)||0:0,target:50,unlocked:!!best&&(Number(best.totalPoints)||0)>=50}
     ];
-    achievements.innerHTML=achievementList.map(item=>{
+    const unlockedCount=achievementList.filter(item=>item.unlocked).length;
+    const summary='<div class="achievement-collection-summary"><strong>'+unlockedCount+' / '+achievementList.length+'</strong><span>achievements unlocked</span></div>';
+    achievements.innerHTML=summary+achievementList.map(item=>{
       const percent=Math.min(100,Math.round((item.progress/item.target)*100));
-      return '<div class="profile-achievement '+(item.unlocked?'unlocked':'locked')+'"><span class="achievement-icon">'+item.icon+'</span><div class="achievement-copy"><strong>'+item.name+(item.unlocked?' <span class="achievement-status">UNLOCKED</span>':'')+'</strong><small>'+item.detail+'</small><div class="achievement-progress"><i style="width:'+percent+'%"></i></div><small class="achievement-progress-label">'+(item.unlocked?'Achievement unlocked':item.progress+' / '+item.target+' progress')+'</small></div></div>';
+      const progressLabel=item.unlocked?'Achievement unlocked':item.name==='Accuracy ace'?exact+' exact / '+attempts+' checked · '+Math.round(accuracyRate*100)+'%':item.progress+' / '+item.target+' progress';
+      return '<div class="profile-achievement '+(item.unlocked?'unlocked':'locked')+'"><span class="achievement-icon">'+item.icon+'</span><div class="achievement-copy"><strong>'+item.name+(item.unlocked?' <span class="achievement-status">UNLOCKED</span>':'')+'</strong><small>'+item.detail+'</small><div class="achievement-progress"><i style="width:'+percent+'%"></i></div><small class="achievement-progress-label">'+progressLabel+'</small></div></div>';
     }).join('');
   }
 }
