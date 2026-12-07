@@ -2339,6 +2339,29 @@ body.dark-mode .rivalry-feature{background:#191b21;border-color:#30333a}
 }
 
 
+
+/* Season Records & Prediction Lab */
+.season-records-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:22px}
+.season-record-tile{background:var(--soft);border:1px solid var(--line);border-radius:12px;padding:14px;min-width:0}
+.season-record-label{font-size:10px;text-transform:uppercase;letter-spacing:.09em;font-weight:900;color:var(--muted)}
+.season-record-value{font-size:19px;font-weight:900;margin-top:7px;overflow-wrap:anywhere}
+.season-record-detail{font-size:11px;color:var(--muted);margin-top:4px;line-height:1.4}
+.season-records-lower{display:grid;grid-template-columns:1fr 1fr;gap:22px}
+.season-records-lower h3{font-size:15px;margin:0 0 11px}
+.heatmap-controls{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin-bottom:12px}
+.heatmap-controls label{display:block;font-size:10px;font-weight:900;color:var(--muted);text-transform:uppercase;letter-spacing:.07em;margin-bottom:5px}
+.heatmap-controls select{width:100%;padding:9px;font-size:12px}
+.heatmap-cell{display:inline-flex;align-items:center;justify-content:center;min-width:30px;padding:6px 4px;border-radius:6px;font-size:11px;font-weight:800;font-variant-numeric:tabular-nums}
+.heatmap-exact{background:#dff4e6;color:#126b37}
+.heatmap-close{background:#fff0cf;color:#805600}
+.heatmap-off{background:#ffe1df;color:#9b2420}
+.heatmap-na{background:var(--soft);color:var(--muted)}
+.heatmap-legend{display:flex;flex-wrap:wrap;gap:10px;margin-top:10px;font-size:10px;color:var(--muted)}
+.heatmap-legend span{display:flex;align-items:center;gap:5px}
+.heatmap-legend i{width:9px;height:9px;border-radius:3px;display:inline-block}
+@media(max-width:850px){.season-records-grid{grid-template-columns:1fr 1fr}.season-records-lower{grid-template-columns:1fr}}
+@media(max-width:560px){.season-records-grid{grid-template-columns:1fr}.heatmap-controls{grid-template-columns:1fr}}
+
 /* Prediction Intelligence */
 .prediction-intelligence-grid{display:grid;grid-template-columns:1fr 1fr;gap:18px}
 .prediction-intelligence-panel{min-width:0}
@@ -2651,6 +2674,10 @@ Other Players
         <div class="section-heading-row"><div><div class="section-kicker">THE DATA CENTRE</div><h2>Prediction Intelligence</h2></div><span class="form-guide-note">Season-wide analysis</span></div>
         <p class="muted">See which drivers are easiest to call and where each player scores their points.</p>
         <div id="predictionIntelligence"><div class="loading-row">Loading prediction intelligence...</div></div>
+      </div>
+      <div class="card season-records-lab-card">
+        <div class="section-heading-row"><div><div class="section-kicker">THE RECORD BOOK</div><h2>Season Records &amp; Prediction Lab</h2></div><span class="form-guide-note">Accuracy and milestones</span></div>
+        <div id="seasonRecordsLab"><div class="loading-row">Loading season records...</div></div>
       </div>
       <div class="card rivalry-centre-card">
         <div class="section-heading-row"><div><div class="section-kicker">THE RIVALRIES</div><h2>Rivalry Centre</h2></div><span class="form-guide-note">Scored rounds only</span></div>
@@ -6956,6 +6983,134 @@ function renderPredictionIntelligence() {
     '<p class="intel-note">Session totals use the points already recorded in the championship. Sprint scoring retains its existing weighting.</p></div>';
 }
 
+
+function renderSeasonRecordsLab() {
+  const el = document.getElementById('seasonRecordsLab');
+  if (!el) return;
+
+  const resultByRace = new Map((raceResults || []).map(item => [item.raceId,item]));
+  const playerMap = new Map();
+  (predictions || []).forEach(prediction => {
+    if (!prediction.playerId) return;
+    if (!playerMap.has(prediction.playerId)) playerMap.set(prediction.playerId,prediction.playerName || prediction.playerId);
+  });
+  (scores || []).forEach(score => {
+    if (score.playerId && !playerMap.has(score.playerId)) playerMap.set(score.playerId,score.playerName || score.playerId);
+  });
+  const players = [...playerMap.entries()].map(([id,name]) => ({id,name})).sort((a,b)=>a.name.localeCompare(b.name));
+  const sessionDefs = [
+    {key:'qualifyingPosition',label:'Qualifying'},
+    {key:'sprintQualifyingPosition',label:'Sprint qualifying'},
+    {key:'sprintPosition',label:'Sprint'},
+    {key:'racePosition',label:'Grand Prix'}
+  ];
+  const checked = [];
+  const accuracyByPlayer = new Map();
+  (predictions || []).forEach(prediction => {
+    const official = resultByRace.get(prediction.raceId);
+    if (!official || !Array.isArray(official.results)) return;
+    sessionDefs.forEach(session => {
+      const predicted = Number(prediction[session.key]);
+      if (!Number.isInteger(predicted) || predicted < 1) return;
+      const actualRow = official.results.find(row => row.driverId === prediction.driverId);
+      const actual = actualRow ? Number(actualRow[session.key]) : NaN;
+      if (!Number.isInteger(actual) || actual < 1) return;
+      const difference = Math.abs(predicted-actual);
+      checked.push({prediction,session:session.key,difference});
+      if (!accuracyByPlayer.has(prediction.playerId)) accuracyByPlayer.set(prediction.playerId,{attempts:0,exact:0,error:0,name:prediction.playerName || prediction.playerId});
+      const stat = accuracyByPlayer.get(prediction.playerId);
+      stat.attempts += 1;
+      stat.error += difference;
+      if (difference===0) stat.exact += 1;
+    });
+  });
+  const accuracyRank = [...accuracyByPlayer.entries()].map(([id,stat])=>({id,...stat,rate:stat.exact/stat.attempts}))
+    .filter(item=>item.attempts>=5)
+    .sort((a,b)=>b.rate-a.rate || a.error/a.attempts-b.error/b.attempts);
+  const highestRound = [...(scores || [])].sort((a,b)=>(Number(b.totalPoints)||0)-(Number(a.totalPoints)||0))[0];
+  const mostExact = [...accuracyByPlayer.values()].sort((a,b)=>b.exact-a.exact)[0];
+  const topAccuracy = accuracyRank[0];
+
+  // Biggest upset: largest gap between a driver's average submitted Grand Prix
+  // prediction and the official finishing position, requiring two predictions.
+  const upsetMap = new Map();
+  (predictions || []).forEach(prediction => {
+    const predicted = Number(prediction.racePosition);
+    const official = resultByRace.get(prediction.raceId);
+    if (!Number.isInteger(predicted) || predicted<1 || !official || !Array.isArray(official.results)) return;
+    const result = official.results.find(row=>row.driverId===prediction.driverId);
+    const actual = result ? Number(result.racePosition) : NaN;
+    if (!Number.isInteger(actual) || actual<1) return;
+    const key = prediction.raceId+'|'+prediction.driverId;
+    if (!upsetMap.has(key)) upsetMap.set(key,{raceId:prediction.raceId,driverId:prediction.driverId,actual,total:0,count:0});
+    const item=upsetMap.get(key); item.total+=predicted; item.count+=1;
+  });
+  const upsets=[...upsetMap.values()].filter(item=>item.count>=2).map(item=>{
+    const driver=(drivers||[]).find(d=>d.driverId===item.driverId);
+    const race=(races||[]).find(r=>r.raceId===item.raceId);
+    const average=item.total/item.count;
+    return {...item,average,gap:Math.abs(average-item.actual),driverName:driver?(driver.driver||driver.driverId):item.driverId,raceName:race?(race.race||race.raceId):item.raceId};
+  }).sort((a,b)=>b.gap-a.gap);
+  const biggestUpset=upsets[0];
+
+  const tiles = [
+    {label:'Highest weekend score',value:highestRound?((highestRound.playerName||highestRound.playerId)+' · '+(Number(highestRound.totalPoints)||0)+' pts'):'—',detail:highestRound?((races.find(r=>r.raceId===highestRound.raceId)||{}).race||highestRound.raceId):'Awaiting scored rounds'},
+    {label:'Most exact predictions',value:mostExact?mostExact.name+' · '+mostExact.exact:'—',detail:mostExact?mostExact.exact+' exact positions from '+mostExact.attempts+' checked predictions':'Awaiting official results'},
+    {label:'Best accuracy rate',value:topAccuracy?topAccuracy.name+' · '+Math.round(topAccuracy.rate*100)+'%':'—',detail:topAccuracy?topAccuracy.exact+' exact from '+topAccuracy.attempts+' comparable predictions':'At least five checked predictions required'}
+  ];
+
+  const completedRaces=(races||[]).filter(r=>resultByRace.has(r.raceId) && Array.isArray(resultByRace.get(r.raceId).results));
+  const previousRace=document.getElementById('heatmapRaceSelect')?.value;
+  const previousPlayer=document.getElementById('heatmapPlayerSelect')?.value;
+  const previousSession=document.getElementById('heatmapSessionSelect')?.value;
+  const defaultPlayer=currentUser && playerMap.has(currentUser.playerId)?currentUser.playerId:(players[0]?.id||'');
+  const selectedRace=completedRaces.some(r=>r.raceId===previousRace)?previousRace:(completedRaces[completedRaces.length-1]?.raceId||'');
+  const selectedPlayer=players.some(p=>p.id===previousPlayer)?previousPlayer:defaultPlayer;
+  const selectedSession=sessionDefs.some(session=>session.key===previousSession)?previousSession:'racePosition';
+
+  const options=(items,valueFn,labelFn,selected)=>items.map(item=>'<option value="'+escapeHtml(valueFn(item))+'" '+(valueFn(item)===selected?'selected':'')+'>'+escapeHtml(labelFn(item))+'</option>').join('');
+  const raceSelect=completedRaces.length?options(completedRaces,r=>r.raceId,r=>r.race||r.raceId,selectedRace):'<option value="">No completed races</option>';
+  const playerSelect=players.length?options(players,p=>p.id,p=>p.name,selectedPlayer):'<option value="">No players</option>';
+  const sessionSelect=options(sessionDefs,session=>session.key,session=>session.label,selectedSession);
+
+  el.innerHTML='<div class="season-records-grid">'+tiles.map(tile=>'<div class="season-record-tile"><div class="season-record-label">'+escapeHtml(tile.label)+'</div><div class="season-record-value">'+escapeHtml(tile.value)+'</div><div class="season-record-detail">'+escapeHtml(tile.detail)+'</div></div>').join('')+'</div>'+
+    '<div class="season-records-lower"><div><h3>Biggest prediction upset</h3>'+
+    (biggestUpset?'<div class="season-record-tile"><div class="season-record-label">Largest group prediction gap</div><div class="season-record-value">'+escapeHtml(biggestUpset.driverName)+'</div><div class="season-record-detail">'+escapeHtml(biggestUpset.raceName)+' · average prediction '+biggestUpset.average.toFixed(1)+', actual P'+biggestUpset.actual+' · '+biggestUpset.gap.toFixed(1)+' places apart</div></div>':'<div class="empty-state">Upset records will appear once at least two predictions can be compared with an official Grand Prix result.</div>')+
+    '<h3 style="margin-top:18px">Accuracy leaderboard</h3>'+
+    (accuracyRank.length?'<div class="table-wrap"><table class="intel-table"><thead><tr><th>Player</th><th class="number">Exact</th><th class="number">Checked</th><th class="number">Rate</th></tr></thead><tbody>'+accuracyRank.map((item,index)=>'<tr><td><strong>'+(index+1)+'. '+escapeHtml(item.name)+'</strong></td><td class="number">'+item.exact+'</td><td class="number">'+item.attempts+'</td><td class="number">'+Math.round(item.rate*100)+'%</td></tr>').join('')+'</tbody></table></div>':'<div class="empty-state">Accuracy rankings need at least five checked predictions per player.</div>')+
+    '<p class="intel-note">Accuracy rate is exact finishing-position predictions divided by comparable submitted predictions across completed sessions.</p></div>'+
+    '<div><h3>Prediction heatmap</h3><div class="heatmap-controls">'+
+    '<div><label for="heatmapRaceSelect">Grand Prix</label><select id="heatmapRaceSelect" onchange="renderSeasonRecordsLab()">'+raceSelect+'</select></div>'+
+    '<div><label for="heatmapPlayerSelect">Player</label><select id="heatmapPlayerSelect" onchange="renderSeasonRecordsLab()">'+playerSelect+'</select></div>'+
+    '<div><label for="heatmapSessionSelect">Session</label><select id="heatmapSessionSelect" onchange="renderSeasonRecordsLab()">'+sessionSelect+'</select></div></div>'+
+    renderPredictionHeatmap(selectedRace,selectedPlayer,selectedSession)+
+    '<div class="heatmap-legend"><span><i style="background:#dff4e6"></i>Exact</span><span><i style="background:#fff0cf"></i>Within 2 places</span><span><i style="background:#ffe1df"></i>More than 2 off</span><span><i style="background:var(--soft)"></i>Missing</span></div></div></div>';
+}
+
+function renderPredictionHeatmap(raceId,playerId,sessionKey) {
+  if (!raceId || !playerId) return '<div class="empty-state">Choose a completed Grand Prix and player to view the heatmap.</div>';
+  const official=(raceResults||[]).find(item=>item.raceId===raceId);
+  if (!official || !Array.isArray(official.results)) return '<div class="empty-state">Official results are not available for this Grand Prix.</div>';
+  const predictionRows=(predictions||[]).filter(item=>item.raceId===raceId && item.playerId===playerId);
+  if (!predictionRows.length) return '<div class="empty-state">This player has not submitted predictions for this Grand Prix.</div>';
+  const sessionLabels={qualifyingPosition:'Qualifying',sprintQualifyingPosition:'Sprint qualifying',sprintPosition:'Sprint',racePosition:'Grand Prix'};
+  const rows=predictionRows.map(prediction=>{
+    const driver=(drivers||[]).find(item=>item.driverId===prediction.driverId);
+    const actualRow=official.results.find(item=>item.driverId===prediction.driverId);
+    const predicted=Number(prediction[sessionKey]);
+    const actual=actualRow?Number(actualRow[sessionKey]):NaN;
+    const validPrediction=Number.isInteger(predicted)&&predicted>0;
+    const validActual=Number.isInteger(actual)&&actual>0;
+    const difference=validPrediction&&validActual?Math.abs(predicted-actual):null;
+    const klass=difference===null?'heatmap-na':difference===0?'heatmap-exact':difference<=2?'heatmap-close':'heatmap-off';
+    return {name:driver?(driver.driver||driver.driverId):prediction.driverId,predicted:validPrediction?predicted:'—',actual:validActual?actual:'—',difference,klass};
+  }).sort((a,b)=>(Number(a.predicted)||99)-(Number(b.predicted)||99));
+  const race=(races||[]).find(item=>item.raceId===raceId);
+  return '<p class="intel-note">'+escapeHtml((race?race.race:raceId)+' · '+sessionLabels[sessionKey])+'</p><div class="table-wrap"><table class="intel-table"><thead><tr><th>Driver</th><th class="number">Predicted</th><th class="number">Actual</th><th class="number">Difference</th></tr></thead><tbody>'+
+    rows.map(row=>'<tr><td><strong>'+escapeHtml(row.name)+'</strong></td><td class="number">'+row.predicted+'</td><td class="number">'+row.actual+'</td><td class="number"><span class="heatmap-cell '+row.klass+'">'+(row.difference===null?'—':row.difference===0?'Exact':row.difference+' off')+'</span></td></tr>').join('')+
+    '</tbody></table></div>';
+}
+
 function renderLeaderboardPage() {
   if (currentPage !== 'leaderboard') return;
   const table = document.getElementById('leaderboardTable');
@@ -6968,6 +7123,7 @@ function renderLeaderboardPage() {
     renderWeeklyAwards(rows);
     renderRivalryCentre(rows);
     renderPredictionIntelligence();
+    renderSeasonRecordsLab();
     return;
   }
 
@@ -6993,6 +7149,7 @@ function renderLeaderboardPage() {
   renderWeeklyAwards(rows);
   renderRivalryCentre(rows);
   renderPredictionIntelligence();
+  renderSeasonRecordsLab();
   renderChampionshipBattleCentre();
   renderChampionshipFormGuide(rows);
 
