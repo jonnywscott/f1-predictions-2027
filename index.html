@@ -6161,7 +6161,6 @@ function renderRaceWeekendReport(race) {
     (myScore?'<div><span>Championship movement</span><strong>'+movementText+'</strong><small>Compared with standings before this round</small></div>':'')+
     '</div></div>';
 }
-}
 function openRacePredictions(raceId) {
   const race=races.find(r=>r.raceId===raceId);
   if(!race || isRaceOccurred(race)) return;
