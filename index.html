@@ -2120,6 +2120,17 @@ body.dark-mode .weekend-session strong,body.dark-mode .weekend-entry-stat strong
 @media(max-width:800px){.weekend-overview-grid{grid-template-columns:1fr}}
 @media(max-width:560px){.weekend-session{grid-template-columns:12px minmax(0,1fr);gap:9px}.weekend-session em{grid-column:2}}
 
+/* Phase 5 — weekly award cards */
+.weekly-awards-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:11px}
+.weekly-award{display:grid;grid-template-columns:38px minmax(0,1fr);gap:11px;align-items:start;padding:14px;border:1px solid var(--line);border-radius:12px;background:var(--soft)}
+.weekly-award-icon{display:grid;place-items:center;width:38px;height:38px;border-radius:11px;background:rgba(225,6,0,.09);font-size:19px}
+.weekly-award-label{font-size:9px;font-weight:950;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.weekly-award-name{margin-top:5px;font-size:15px;font-weight:900;overflow-wrap:anywhere}
+.weekly-award-detail{margin-top:3px;color:var(--muted);font-size:11px;line-height:1.4}
+.weekly-awards-race{margin:0 0 12px;font-size:12px;font-weight:850;color:var(--muted)}
+body.dark-mode .weekly-award{background:#191b21;border-color:#30333a}
+@media(max-width:560px){.weekly-awards-grid{grid-template-columns:1fr}}
+
 /* Phase 4 — all-player rivalry centre */
 .rivalry-summary{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:14px 0}
 .rivalry-feature{padding:15px;border:1px solid var(--line);border-radius:12px;background:var(--soft)}
@@ -2615,6 +2626,11 @@ Other Players
       <div class="page-heading leaderboard-page-heading"><div><div class="eyebrow">CHAMPIONSHIP</div><h1>Leaderboard</h1><p>Every point counts. See who's leading the 2027 prediction championship.</p></div><button class="secondary-button export-button" type="button" onclick="exportChampionshipCsv()">↓ Export CSV</button></div>
       <div class="card leaderboard-card">
         <div id="leaderboardTable" class="table-wrap"><div class="loading-row">Loading leaderboard...</div></div>
+      </div>
+      <div class="card weekly-awards-card">
+        <div class="section-heading-row"><div><div class="section-kicker">THE PODIUM CLUB</div><h2>Weekly Awards</h2></div><span class="form-guide-note">Latest scored Grand Prix</span></div>
+        <p class="muted">A little recognition for the best performances each weekend.</p>
+        <div id="weeklyAwards"><div class="loading-row">Loading weekly awards...</div></div>
       </div>
       <div class="card rivalry-centre-card">
         <div class="section-heading-row"><div><div class="section-kicker">THE RIVALRIES</div><h2>Rivalry Centre</h2></div><span class="form-guide-note">Scored rounds only</span></div>
@@ -6526,6 +6542,142 @@ function renderCompetitionHighlights(rows) {
   `).join('');
 }
 
+function renderWeeklyAwards(rows) {
+  const el = document.getElementById('weeklyAwards');
+  if (!el) return;
+
+  const scoreGroups = new Map();
+  scores.forEach(score => {
+    if (!scoreGroups.has(score.raceId)) scoreGroups.set(score.raceId, []);
+    scoreGroups.get(score.raceId).push(score);
+  });
+
+  const scoredRaces = races.filter(race => scoreGroups.has(race.raceId));
+  if (!scoredRaces.length) {
+    el.innerHTML = '<div class="empty-state">Weekly awards will appear after the first scored Grand Prix.</div>';
+    return;
+  }
+
+  const raceDate = race => {
+    const value = race.raceStart || race.qualifyingStart || race.sprintStart || race.sprintQualifyingStart;
+    const time = value ? new Date(value).getTime() : NaN;
+    return Number.isFinite(time) ? time : -Infinity;
+  };
+  const latestRace = [...scoredRaces].sort((a,b) => raceDate(a) - raceDate(b))[scoredRaces.length - 1];
+  const latestScores = scoreGroups.get(latestRace.raceId) || [];
+  const maxPoints = Math.max(...latestScores.map(score => Number(score.totalPoints) || 0));
+  const roundWinners = latestScores.filter(score => (Number(score.totalPoints) || 0) === maxPoints);
+  const winnerNames = roundWinners.map(score => score.playerName || score.playerId);
+  const awards = [{
+    icon: '🏆',
+    label: 'Predictor of the Weekend',
+    name: winnerNames.join(' & '),
+    detail: maxPoints + ' points in ' + (latestRace.race || latestRace.raceId) + (roundWinners.length > 1 ? ' · tied' : '')
+  }];
+
+  // Count exact driver-position predictions across every completed session
+  // for this Grand Prix. The percentage is based only on comparable entries.
+  const officialRace = (raceResults || []).find(result => result.raceId === latestRace.raceId);
+  const sessionFields = ['qualifyingPosition'];
+  if (isTrue(latestRace.sprint)) sessionFields.push('sprintQualifyingPosition', 'sprintPosition');
+  sessionFields.push('racePosition');
+  const accuracyByPlayer = new Map();
+
+  if (officialRace && Array.isArray(officialRace.results)) {
+    const officialByDriver = new Map(officialRace.results.map(result => [result.driverId, result]));
+    predictions.filter(prediction => prediction.raceId === latestRace.raceId).forEach(prediction => {
+      if (!accuracyByPlayer.has(prediction.playerId)) {
+        accuracyByPlayer.set(prediction.playerId, {
+          playerName: prediction.playerName || prediction.playerId,
+          exact: 0,
+          checked: 0
+        });
+      }
+      const stats = accuracyByPlayer.get(prediction.playerId);
+      sessionFields.forEach(field => {
+        const predicted = Number(prediction[field]);
+        const actualRow = officialByDriver.get(prediction.driverId);
+        const actual = actualRow ? Number(actualRow[field]) : NaN;
+        if (!Number.isInteger(predicted) || predicted < 1 || !Number.isInteger(actual) || actual < 1) return;
+        stats.checked++;
+        if (predicted === actual) stats.exact++;
+      });
+    });
+  }
+
+  const accuracyLeaders = [...accuracyByPlayer.values()]
+    .filter(player => player.checked > 0)
+    .map(player => ({...player, rate: player.exact / player.checked}))
+    .sort((a,b) => b.rate - a.rate || b.exact - a.exact || b.checked - a.checked);
+  if (accuracyLeaders.length) {
+    const topRate = accuracyLeaders[0].rate;
+    const topExact = accuracyLeaders[0].exact;
+    const winners = accuracyLeaders.filter(player => player.rate === topRate && player.exact === topExact);
+    awards.push({
+      icon: '🎯',
+      label: 'Most Accurate',
+      name: winners.map(player => player.playerName).join(' & '),
+      detail: Math.round(topRate * 100) + '% exact · ' + topExact + ' of ' + accuracyLeaders[0].checked + ' checked predictions' + (winners.length > 1 ? ' · tied' : '')
+    });
+  } else {
+    awards.push({icon:'🎯',label:'Most Accurate',name:'Awaiting results',detail:'Prediction accuracy will appear when official session results are available'});
+  }
+
+  // Compare championship positions immediately before and after the latest
+  // scored round. Only players with a score in that round are eligible.
+  const previousTotals = new Map();
+  const currentTotals = new Map();
+  rows.forEach(row => { previousTotals.set(row.playerId, 0); currentTotals.set(row.playerId, 0); });
+  scores.forEach(score => {
+    const points = Number(score.totalPoints) || 0;
+    currentTotals.set(score.playerId, (currentTotals.get(score.playerId) || 0) + points);
+    if (score.raceId !== latestRace.raceId) {
+      previousTotals.set(score.playerId, (previousTotals.get(score.playerId) || 0) + points);
+    }
+  });
+  const rankMap = totals => new Map([...rows].map(row => ({
+    playerId: row.playerId,
+    points: totals.get(row.playerId) || 0,
+    playerName: row.playerName
+  })).sort((a,b) => b.points - a.points || a.playerName.localeCompare(b.playerName))
+    .map((row,index) => [row.playerId,index+1]));
+  const oldRanks = rankMap(previousTotals);
+  const newRanks = rankMap(currentTotals);
+  const movers = latestScores.map(score => {
+    const oldRank = oldRanks.get(score.playerId) || rows.length;
+    const newRank = newRanks.get(score.playerId) || rows.length;
+    const player = rows.find(row => row.playerId === score.playerId);
+    return {playerName: player ? player.playerName : score.playerName || score.playerId, movement: oldRank - newRank};
+  }).filter(player => player.movement > 0);
+  const biggestMove = movers.length ? Math.max(...movers.map(player => player.movement)) : 0;
+  const comebackWinners = movers.filter(player => player.movement === biggestMove);
+  awards.push({
+    icon: '📈',
+    label: 'Biggest Comeback',
+    name: comebackWinners.length ? comebackWinners.map(player => player.playerName).join(' & ') : 'No position gains',
+    detail: biggestMove ? 'Gained ' + biggestMove + ' championship place' + (biggestMove === 1 ? '' : 's') : 'No player moved up after this round' 
+  });
+
+  const lowestPoints = Math.min(...latestScores.map(score => Number(score.totalPoints) || 0));
+  const woodenSpoon = latestScores.filter(score => (Number(score.totalPoints) || 0) === lowestPoints);
+  awards.push({
+    icon: '🥄',
+    label: 'Wooden Spoon',
+    name: woodenSpoon.map(score => score.playerName || score.playerId).join(' & '),
+    detail: lowestPoints + ' points this round' + (woodenSpoon.length > 1 ? ' · shared' : '')
+  });
+
+  const raceName = latestRace.race || latestRace.raceId;
+  el.innerHTML = '<div class="weekly-awards-race">Latest awards: ' + escapeHtml(raceName) + '</div>' +
+    '<div class="weekly-awards-grid">' + awards.map(award =>
+      '<div class="weekly-award"><div class="weekly-award-icon">' + award.icon + '</div><div>' +
+      '<div class="weekly-award-label">' + escapeHtml(award.label) + '</div>' +
+      '<div class="weekly-award-name">' + escapeHtml(award.name) + '</div>' +
+      '<div class="weekly-award-detail">' + escapeHtml(award.detail) + '</div>' +
+      '</div></div>'
+    ).join('') + '</div>';
+}
+
 function renderRivalryCentre(rows) {
   const el = document.getElementById('rivalryCentre');
   if (!el) return;
@@ -6708,6 +6860,7 @@ function renderLeaderboardPage() {
   `;
 
   renderCompetitionHighlights(rows);
+  renderWeeklyAwards(rows);
   renderRivalryCentre(rows);
   renderChampionshipBattleCentre();
   renderChampionshipFormGuide(rows);
