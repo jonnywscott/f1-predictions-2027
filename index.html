@@ -2262,6 +2262,29 @@ body.dark-mode .weekend-session strong,body.dark-mode .weekend-entry-stat strong
 .paddock-recap-you strong{color:var(--ink);font-size:11px}
 @media(max-width:420px){.paddock-recap-row{padding:10px;gap:8px}}
 
+
+/* Prediction deadline countdown */
+.prediction-deadline{
+  display:flex;align-items:center;gap:13px;margin-top:16px;padding:13px 15px;
+  border:1px solid #f1d0ce;border-radius:12px;background:linear-gradient(110deg,#fff7f6,#fff);
+}
+.prediction-deadline-icon{
+  width:36px;height:36px;display:grid;place-items:center;flex:none;border-radius:10px;
+  background:#ffe8e6;color:#c20d08;font-size:18px;
+}
+.prediction-deadline-copy{display:flex;flex:1;min-width:0;flex-direction:column;gap:3px}
+.prediction-deadline-copy strong{font-size:12px;font-weight:900;color:#242529}
+.prediction-deadline-copy small{font-size:11px;color:#777;line-height:1.35}
+.prediction-deadline-clock{font-size:15px;font-weight:900;letter-spacing:-.3px;font-variant-numeric:tabular-nums;color:#c20d08;white-space:nowrap}
+.prediction-deadline.is-locked{background:#f2f3f5;border-color:#e2e3e6}
+.prediction-deadline.is-locked .prediction-deadline-icon{background:#e5e6e9;color:#555}
+.prediction-deadline.is-locked .prediction-deadline-clock{color:#555}
+.prediction-deadline.is-submitted .prediction-deadline-copy strong{color:#147a45}
+@media(max-width:520px){
+  .prediction-deadline{gap:9px;padding:11px}
+  .prediction-deadline-clock{font-size:12px}
+}
+
 </style>
 
 </head>
@@ -2394,6 +2417,11 @@ Loading...
   id="raceInfo"
   class="race-info"
 ></div>
+<div id="predictionDeadline" class="prediction-deadline" aria-live="polite">
+  <span class="prediction-deadline-icon">⏱</span>
+  <span class="prediction-deadline-copy"><strong>Prediction deadline</strong><small>Loading session deadline…</small></span>
+  <span class="prediction-deadline-clock">—</span>
+</div>
 
 </div>
 
@@ -3952,6 +3980,7 @@ function renderPredictionPanel() {
   const container = document.getElementById('predictionContent');
   container.innerHTML = '';
 
+  renderPredictionDeadline();
   const lock = getPredictionLock(currentTab);
   if (lock.locked) {
     container.innerHTML = `
@@ -6093,6 +6122,67 @@ function renderHome() {
   renderSeasonCalendar();
 }
 
+
+function renderPredictionDeadline() {
+  const el = document.getElementById('predictionDeadline');
+  if (!el || !currentRace) return;
+
+  const sprintSession = currentTab === 'sprintQualifying' || currentTab === 'sprint';
+  const deadlineValue = sprintSession
+    ? currentRace.sprintQualifyingStart
+    : currentRace.qualifyingStart;
+  const sessionName = sprintSession ? 'Sprint qualifying' : 'Grand Prix qualifying';
+  const lock = getPredictionLock(currentTab);
+  const saved = getSavedOrder(currentTab);
+  const submitted = drivers.length > 0 && saved.length === drivers.length;
+  const deadline = deadlineValue ? new Date(deadlineValue).getTime() : NaN;
+
+  el.classList.toggle('is-locked', !!lock.locked);
+  el.classList.toggle('is-submitted', submitted && !lock.locked);
+
+  if (lock.locked) {
+    el.innerHTML = '<span class="prediction-deadline-icon">🔒</span>' +
+      '<span class="prediction-deadline-copy"><strong>Predictions locked</strong><small>' +
+      escapeHtml(lock.message || 'The session deadline has passed.') +
+      '</small></span><span class="prediction-deadline-clock">CLOSED</span>';
+    return;
+  }
+
+  if (!Number.isFinite(deadline)) {
+    el.innerHTML = '<span class="prediction-deadline-icon">⏱</span>' +
+      '<span class="prediction-deadline-copy"><strong>' + sessionName + ' deadline</strong>' +
+      '<small>Session time has not been confirmed yet.</small></span>' +
+      '<span class="prediction-deadline-clock">TBC</span>';
+    return;
+  }
+
+  const remaining = deadline - Date.now();
+  if (remaining <= 0) {
+    el.innerHTML = '<span class="prediction-deadline-icon">⚠</span>' +
+      '<span class="prediction-deadline-copy"><strong>Deadline reached</strong>' +
+      '<small>Refresh the app if the session status has not updated.</small></span>' +
+      '<span class="prediction-deadline-clock">00:00</span>';
+    return;
+  }
+
+  const totalSeconds = Math.floor(remaining / 1000);
+  const days = Math.floor(totalSeconds / 86400);
+  const hours = Math.floor((totalSeconds % 86400) / 3600);
+  const minutes = Math.floor((totalSeconds % 3600) / 60);
+  const seconds = totalSeconds % 60;
+  const clock = days > 0
+    ? days + 'd ' + String(hours).padStart(2,'0') + 'h'
+    : String(hours).padStart(2,'0') + ':' + String(minutes).padStart(2,'0') + ':' + String(seconds).padStart(2,'0');
+  const deadlineText = formatDate(deadlineValue, true);
+
+  el.innerHTML = '<span class="prediction-deadline-icon">⏱</span>' +
+    '<span class="prediction-deadline-copy"><strong>' +
+    (submitted ? 'Prediction saved · ' : 'Locks at ') + sessionName +
+    '</strong><small>' + (submitted ? 'You can still edit your order until ' : 'Deadline: ') +
+    escapeHtml(deadlineText) + '</small></span>' +
+    '<span class="prediction-deadline-clock">' + clock + '</span>';
+}
+
 function renderHomeCountdown(race) {
   const el = document.getElementById('homeRaceCountdown');
   if (!el) return;
@@ -6106,6 +6196,14 @@ function renderHomeCountdown(race) {
   const hours = Math.floor((remaining % 86400000) / 3600000);
   const mins = Math.floor((remaining % 3600000) / 60000);
   el.innerHTML = '<span class="countdown-number">' + days + '</span><span class="countdown-label">DAYS TO LIGHTS OUT</span><span class="countdown-detail">' + hours + 'h ' + mins + 'm remaining</span>';
+}
+
+// Keep the session deadline and home race countdown current without a page refresh.
+if (!window.f1CountdownInterval) {
+  window.f1CountdownInterval = window.setInterval(() => {
+    if (currentPage === 'predictions') renderPredictionDeadline();
+    if (currentPage === 'home') renderHomeCountdown(getNextRace());
+  }, 1000);
 }
 
 function renderChampionshipBattleCentre() {
