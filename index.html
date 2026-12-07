@@ -2394,6 +2394,8 @@ body.dark-mode .rivalry-feature{background:#191b21;border-color:#30333a}
 .intel-note{font-size:11px;color:var(--muted);line-height:1.5;margin:10px 0 0}
 @media(max-width:760px){.prediction-intelligence-grid{grid-template-columns:1fr}}
 
+/* Championship Centre */
+.championship-centre-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:16px 0 22px}.championship-centre-stats>div{display:grid;gap:5px;padding:14px;border:1px solid var(--line,#e5e5e5);border-radius:13px;background:var(--surface,#fff);min-width:0}.championship-centre-stats span,.championship-chart-wrap .muted{font-size:12px;color:var(--muted,#777)}.championship-centre-stats strong{font-size:19px;overflow-wrap:anywhere}.championship-centre-stats small{font-size:11px;color:var(--muted,#777)}.championship-chart-wrap{margin:20px 0}.championship-chart-scroll{width:100%;overflow-x:auto}.championship-chart{display:block;width:100%;min-width:520px;height:auto;color:var(--muted,#777)}.championship-chart-legend{display:flex;flex-wrap:wrap;gap:10px 16px;margin-top:12px}.championship-legend-item{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--muted,#777)}.championship-legend-item i{width:9px;height:9px;border-radius:50%;display:inline-block}.championship-table-heading{margin-top:24px}.championship-centre-card{overflow:hidden}@media(max-width:700px){.championship-centre-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.championship-centre-stats strong{font-size:16px}}
 </style>
 
 </head>
@@ -2680,6 +2682,11 @@ Other Players
 
     <section id="leaderboardPage" class="app-page hidden">
       <div class="page-heading leaderboard-page-heading"><div><div class="eyebrow">CHAMPIONSHIP</div><h1>Leaderboard</h1><p>Every point counts. See who's leading the 2027 prediction championship.</p></div><button class="secondary-button export-button" type="button" onclick="exportChampionshipCsv()">↓ Export CSV</button></div>
+      <div class="card championship-centre-card">
+        <div class="section-heading-row"><div><div class="section-kicker">THE TITLE RACE</div><h2>Championship Centre</h2></div><span class="form-guide-note">Cumulative season view</span></div>
+        <p class="muted">Track the championship as points build after every scored Grand Prix.</p>
+        <div id="championshipCentre"><div class="loading-row">Loading championship analysis...</div></div>
+      </div>
       <div class="card leaderboard-card">
         <div id="leaderboardTable" class="table-wrap"><div class="loading-row">Loading leaderboard...</div></div>
       </div>
@@ -6379,6 +6386,86 @@ if (!window.f1CountdownInterval) {
   }, 1000);
 }
 
+function renderChampionshipCentre(rows) {
+  const el = document.getElementById('championshipCentre');
+  if (!el) return;
+  const standings = rows || getLeaderboardRows();
+  const scoreGroups = new Map();
+  (scores || []).forEach(score => {
+    if (!scoreGroups.has(score.raceId)) scoreGroups.set(score.raceId, []);
+    scoreGroups.get(score.raceId).push(score);
+  });
+  const dateFor = race => {
+    const raw = race && (race.raceStart || race.qualifyingStart || race.sprintStart || race.sprintQualifyingStart);
+    const value = raw ? new Date(raw).getTime() : NaN;
+    return Number.isFinite(value) ? value : -Infinity;
+  };
+  const rounds = [...scoreGroups.entries()].map(([raceId, entries]) => {
+    const race = races.find(item => item.raceId === raceId);
+    return {raceId, name:race ? (race.race || raceId) : raceId, date:dateFor(race), entries};
+  }).sort((a,b) => a.date-b.date || String(a.raceId).localeCompare(String(b.raceId)));
+  if (!standings.length || !rounds.length) {
+    el.innerHTML = '<div class="empty-state">The Championship Centre will unlock when the first race has been scored.</div>';
+    return;
+  }
+
+  const playerSeries = standings.map(player => {
+    let total = 0;
+    const pointsByRound = rounds.map(round => {
+      const entry = round.entries.find(item => item.playerId === player.playerId);
+      total += entry ? (Number(entry.totalPoints) || 0) : 0;
+      return {race:round.name, points:total, roundPoints:entry ? (Number(entry.totalPoints)||0) : 0};
+    });
+    return {...player, pointsByRound, average:player.rounds ? player.points/player.rounds : 0};
+  });
+  const leader = playerSeries[0];
+  const runnerUp = playerSeries[1] || null;
+  const leadGap = runnerUp ? leader.points-runnerUp.points : leader.points;
+  const latest = rounds[rounds.length-1];
+  const latestTop = Math.max(...latest.entries.map(entry=>Number(entry.totalPoints)||0));
+  const latestWinners = latest.entries.filter(entry=>(Number(entry.totalPoints)||0)===latestTop);
+  const maxCumulative = Math.max(1,...playerSeries.flatMap(player=>player.pointsByRound.map(item=>item.points)));
+  const width=760, height=270, left=48, right=18, top=18, bottom=42;
+  const plotW=width-left-right, plotH=height-top-bottom;
+  const xAt=index=>rounds.length===1?left+plotW/2:left+(index/(rounds.length-1))*plotW;
+  const yAt=value=>top+plotH-(value/maxCumulative)*plotH;
+  const palette=['#e10600','#2878d0','#15966b','#a66ad4','#d18b22','#64748b','#d65b91','#0f9eaa'];
+  const grid=[0,0.25,0.5,0.75,1].map(f=>{
+    const y=top+plotH-(plotH*f);
+    const val=Math.round(maxCumulative*f);
+    return '<line x1="'+left+'" y1="'+y+'" x2="'+(width-right)+'" y2="'+y+'" stroke="currentColor" opacity=".12"/><text x="'+(left-9)+'" y="'+(y+4)+'" text-anchor="end" fill="currentColor" opacity=".65" font-size="11">'+val+'</text>';
+  }).join('');
+  const lines=playerSeries.map((player,index)=>{
+    const color=palette[index%palette.length];
+    const coords=player.pointsByRound.map((point,i)=>xAt(i)+','+yAt(point.points)).join(' ');
+    const circles=player.pointsByRound.map((point,i)=>'<circle cx="'+xAt(i)+'" cy="'+yAt(point.points)+'" r="3.5" fill="'+color+'"><title>'+escapeHtml(player.playerName)+' · '+escapeHtml(point.race)+': '+point.points+' pts</title></circle>').join('');
+    return '<polyline points="'+coords+'" fill="none" stroke="'+color+'" stroke-width="'+(index===0?3.5:2.5)+'" stroke-linecap="round" stroke-linejoin="round" opacity="'+(index===0?1:.78)+'"/>'+circles;
+  }).join('');
+  const labels=rounds.map((round,index)=>{
+    if(rounds.length>8 && index%Math.ceil(rounds.length/7)!==0 && index!==rounds.length-1)return '';
+    const short=round.name.replace(/ Grand Prix/i,' GP').slice(0,13);
+    return '<text x="'+xAt(index)+'" y="'+(height-12)+'" text-anchor="middle" fill="currentColor" opacity=".7" font-size="10">'+escapeHtml(short)+'</text>';
+  }).join('');
+  const legend=playerSeries.map((player,index)=>'<span class="championship-legend-item"><i style="background:'+palette[index%palette.length]+'"></i>'+escapeHtml(player.playerName)+'</span>').join('');
+  const tableRows=playerSeries.map((player,index)=>{
+    const gap=index===0?'—':(leader.points-player.points)+' pts';
+    const last=player.pointsByRound[player.pointsByRound.length-1];
+    const previous=player.pointsByRound.length>1?player.pointsByRound[player.pointsByRound.length-2].points:0;
+    const swing=last.points-previous;
+    return '<tr class="'+(currentUser&&player.playerId===currentUser.playerId?'current-row':'')+'"><td><strong>'+(index+1)+'</strong></td><td><strong>'+escapeHtml(player.playerName)+'</strong>'+(currentUser&&player.playerId===currentUser.playerId?' <span class="section-kicker">YOU</span>':'')+'</td><td class="number"><strong>'+player.points+'</strong></td><td class="number">'+gap+'</td><td class="number">'+player.average.toFixed(1)+'</td><td class="number">'+(swing>0?'+':'')+swing+'</td></tr>';
+  }).join('');
+  const stats='<div class="championship-centre-stats">'+
+    '<div><span>Championship leader</span><strong>'+escapeHtml(leader.playerName)+'</strong><small>'+leader.points+' points</small></div>'+
+    '<div><span>Points advantage</span><strong>'+leadGap+' pts</strong><small>'+(runnerUp?'Ahead of '+escapeHtml(runnerUp.playerName):'Only one player has scored')+'</small></div>'+
+    '<div><span>Rounds scored</span><strong>'+rounds.length+'</strong><small>of '+races.length+' scheduled</small></div>'+
+    '<div><span>Latest round winner</span><strong>'+escapeHtml(latestWinners.map(item=>item.playerName||item.playerId).join(' & '))+'</strong><small>'+latestTop+' points · '+escapeHtml(latest.name)+'</small></div>'+
+    '</div>';
+  el.innerHTML=stats+
+    '<div class="championship-chart-wrap"><div class="section-heading-row"><div><h3>Points progression</h3><p class="muted">Cumulative championship points after each scored round</p></div></div><div class="championship-chart-scroll"><svg class="championship-chart" viewBox="0 0 '+width+' '+height+'" role="img" aria-label="Cumulative championship points progression chart">'+grid+lines+labels+'</svg></div><div class="championship-chart-legend">'+legend+'</div></div>'+
+    '<div class="section-heading-row championship-table-heading"><div><h3>Championship gaps</h3><p class="muted">Average points per scored round and latest-round swing</p></div></div>'+
+    '<div class="table-wrap"><table class="data-table"><thead><tr><th>Pos</th><th>Player</th><th class="number">Points</th><th class="number">Gap to P1</th><th class="number">Avg/round</th><th class="number">Latest</th></tr></thead><tbody>'+tableRows+'</tbody></table></div>';
+}
+
 function renderChampionshipBattleCentre() {
   const el = document.getElementById("homeBattleCentre");
   if (!el) return;
@@ -7280,6 +7367,7 @@ function renderLeaderboardPage() {
     renderPredictionIntelligence();
     renderSeasonRecordsLab();
     renderPaddockSocialHub();
+    renderChampionshipCentre(rows);
     return;
   }
 
@@ -7307,6 +7395,7 @@ function renderLeaderboardPage() {
   renderPredictionIntelligence();
   renderSeasonRecordsLab();
   renderPaddockSocialHub();
+  renderChampionshipCentre(rows);
   renderChampionshipBattleCentre();
   renderChampionshipFormGuide(rows);
 
