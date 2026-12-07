@@ -6734,7 +6734,7 @@ function renderPersonalAccuracyAnalysis() {
 
   const percentage = value => Math.round(value / accuracy.total * 100);
   const sessionRows = accuracy.sessions.map(session => {
-    const exactRate = percentage(session.exact);
+    const exactRate = Math.round(session.exact / session.attempts * 100);
     const withinOneRate = Math.round(session.withinOne / session.attempts * 100);
     return '<div class="accuracy-session-row">' +
       '<div class="accuracy-session-name"><strong>' + session.label + '</strong><small>' + session.attempts + ' driver predictions checked</small></div>' +
