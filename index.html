@@ -2396,6 +2396,8 @@ body.dark-mode .rivalry-feature{background:#191b21;border-color:#30333a}
 
 /* Championship Centre */
 .championship-centre-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:16px 0 22px}.championship-centre-stats>div{display:grid;gap:5px;padding:14px;border:1px solid var(--line,#e5e5e5);border-radius:13px;background:var(--surface,#fff);min-width:0}.championship-centre-stats span,.championship-chart-wrap .muted{font-size:12px;color:var(--muted,#777)}.championship-centre-stats strong{font-size:19px;overflow-wrap:anywhere}.championship-centre-stats small{font-size:11px;color:var(--muted,#777)}.championship-chart-wrap{margin:20px 0}.championship-chart-scroll{width:100%;overflow-x:auto}.championship-chart{display:block;width:100%;min-width:520px;height:auto;color:var(--muted,#777)}.championship-chart-legend{display:flex;flex-wrap:wrap;gap:10px 16px;margin-top:12px}.championship-legend-item{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--muted,#777)}.championship-legend-item i{width:9px;height:9px;border-radius:50%;display:inline-block}.championship-table-heading{margin-top:24px}.championship-centre-card{overflow:hidden}@media(max-width:700px){.championship-centre-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.championship-centre-stats strong{font-size:16px}}
+/* Predictions Battle Arena */
+.prediction-battle-arena{margin-top:18px}.battle-arena-controls{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:16px 0}.battle-arena-controls label{display:grid;gap:6px;font-size:12px;font-weight:700;color:var(--muted,#777)}.battle-arena-controls select{width:100%;min-width:0;padding:10px;border:1px solid var(--line,#ddd);border-radius:9px;background:var(--surface,#fff);color:var(--text,#151515);font:inherit}.battle-arena-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:14px 0}.battle-arena-metric{display:grid;gap:5px;padding:13px;border:1px solid var(--line,#e5e5e5);border-radius:12px}.battle-arena-metric span,.battle-arena-scoreline span,.battle-arena-highlights span{font-size:12px;color:var(--muted,#777)}.battle-arena-metric strong{font-size:20px}.battle-arena-metric small{font-size:11px;color:var(--muted,#777)}.battle-arena-scoreline{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:12px;padding:15px;margin:12px 0;border-radius:12px;background:var(--soft,rgba(127,127,127,.08));text-align:center}.battle-arena-scoreline>div{display:grid;gap:4px}.battle-arena-scoreline strong{font-size:24px}.battle-arena-versus{font-size:12px;font-weight:900;color:var(--muted,#777)}.battle-arena-highlights{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:14px 0}.battle-arena-highlights>div{display:grid;gap:6px;padding:12px;border-left:3px solid var(--accent,#e10600);background:var(--soft,rgba(127,127,127,.06));border-radius:0 10px 10px 0}.battle-arena-highlights strong{font-size:12px;line-height:1.5}.battle-exact{font-weight:800;color:#15966b}@media(max-width:700px){.battle-arena-controls{grid-template-columns:1fr}.battle-arena-highlights{grid-template-columns:1fr}.battle-arena-scoreline{gap:5px;padding:10px}.battle-arena-scoreline strong{font-size:20px}}
 </style>
 
 </head>
@@ -6125,9 +6127,87 @@ function renderRaceDetail(race) {
       ${isTrue(race.sprint)?'<div class="card"><div class="section-heading-row"><div><div class="section-kicker">OFFICIAL RESULT</div><h2>Sprint</h2></div></div>'+renderRaceDetailList(officialSprint,officialSprint.length?'':'Sprint results have not been added yet.','sprintPosition')+'</div>':''}
       ${isTrue(race.sprint)?'<div class="card"><div class="section-heading-row"><div><div class="section-kicker">OFFICIAL RESULT</div><h2>Sprint qualifying</h2></div></div>'+renderRaceDetailList(officialSprintQuali,officialSprintQuali.length?'':'Sprint qualifying results have not been added yet.','sprintQualifyingPosition')+'</div>':''}
     </div>
+    ${renderPredictionBattleArena(race)}
     ${renderRaceWeekendScorecard(race)}
     ${renderRaceWeekendReport(race)}
 `;
+}
+
+function renderPredictionBattleArena(race) {
+  const playerIds=[...new Set((predictions||[]).filter(item=>item.raceId===race.raceId).map(item=>item.playerId))];
+  const names=new Map();
+  (predictions||[]).filter(item=>item.raceId===race.raceId).forEach(item=>names.set(item.playerId,item.playerName||item.playerId));
+  (scores||[]).filter(item=>item.raceId===race.raceId).forEach(item=>names.set(item.playerId,item.playerName||item.playerId));
+  const players=playerIds.map(id=>({id,name:names.get(id)||id})).sort((a,b)=>a.name.localeCompare(b.name));
+  if(players.length<2) return '<div class="card prediction-battle-arena"><div class="section-kicker">THE PREDICTION BATTLE ARENA</div><h2>Head-to-head</h2><div class="empty-state">At least two players need to submit predictions before this battle can begin.</div></div>';
+  const first=currentUser&&players.some(p=>p.id===currentUser.playerId)?currentUser.playerId:players[0].id;
+  const second=players.find(p=>p.id!==first).id;
+  const sessionOptions=[{key:'qualifyingPosition',label:'Qualifying'},{key:'racePosition',label:'Grand Prix'}];
+  if(isTrue(race.sprint)) sessionOptions.splice(1,0,{key:'sprintQualifyingPosition',label:'Sprint qualifying'},{key:'sprintPosition',label:'Sprint'});
+  const official=getRaceResult(race.raceId);
+  const availableSessions=sessionOptions.filter(session=>official&&Array.isArray(official.results)&&official.results.some(row=>Number(row[session.key])>0));
+  const defaultSession=(availableSessions.find(item=>item.key==='racePosition')||availableSessions[availableSessions.length-1]||sessionOptions[0]).key;
+  return '<div class="card prediction-battle-arena"><div class="section-heading-row"><div><div class="section-kicker">THE PREDICTION BATTLE ARENA</div><h2>Head-to-head showdown</h2></div><span class="form-guide-note">'+players.length+' players entered</span></div>'+
+    '<p class="muted">Compare predictions driver by driver against the official result. Exact calls and costly misses are highlighted.</p>'+
+    '<div class="battle-arena-controls"><label>Player one<select id="battlePlayerOne" onchange="renderPredictionBattleComparison(\''+escapeAttr(race.raceId)+'\')">'+players.map(p=>'<option value="'+escapeAttr(p.id)+'" '+(p.id===first?'selected':'')+'>'+escapeHtml(p.name)+'</option>').join('')+'</select></label>'+
+    '<label>Player two<select id="battlePlayerTwo" onchange="renderPredictionBattleComparison(\''+escapeAttr(race.raceId)+'\')">'+players.map(p=>'<option value="'+escapeAttr(p.id)+'" '+(p.id===second?'selected':'')+'>'+escapeHtml(p.name)+'</option>').join('')+'</select></label>'+
+    '<label>Session<select id="battleSession" onchange="renderPredictionBattleComparison(\''+escapeAttr(race.raceId)+'\')">'+sessionOptions.map(session=>'<option value="'+session.key+'" '+(session.key===defaultSession?'selected':'')+'>'+session.label+'</option>').join('')+'</select></label></div>'+
+    '<div id="predictionBattleComparison"><div class="loading-row">Loading head-to-head comparison...</div></div></div>';
+}
+
+function renderPredictionBattleComparison(raceId) {
+  const el=document.getElementById('predictionBattleComparison');
+  const playerOne=document.getElementById('battlePlayerOne');
+  const playerTwo=document.getElementById('battlePlayerTwo');
+  const sessionSelect=document.getElementById('battleSession');
+  if(!el||!playerOne||!playerTwo||!sessionSelect)return;
+  const aId=playerOne.value,bId=playerTwo.value,field=sessionSelect.value;
+  if(aId===bId){el.innerHTML='<div class="empty-state">Choose two different players to compare their predictions.</div>';return;}
+  const race=races.find(item=>item.raceId===raceId);
+  const official=getRaceResult(raceId);
+  if(!official||!Array.isArray(official.results)){el.innerHTML='<div class="empty-state">Official results have not been added for this session yet.</div>';return;}
+  const actualRows=official.results.filter(row=>Number.isInteger(Number(row[field]))&&Number(row[field])>0).sort((a,b)=>Number(a[field])-Number(b[field]));
+  if(!actualRows.length){el.innerHTML='<div class="empty-state">Official results for this session are not available yet.</div>';return;}
+  const getName=id=>{
+    const prediction=(predictions||[]).find(item=>item.raceId===raceId&&item.playerId===id);
+    const score=(scores||[]).find(item=>item.raceId===raceId&&item.playerId===id);
+    return (prediction&&prediction.playerName)||(score&&score.playerName)||id;
+  };
+  const getPrediction=(playerId,driverId)=>{
+    const row=(predictions||[]).find(item=>item.raceId===raceId&&item.playerId===playerId&&item.driverId===driverId);
+    const value=row?Number(row[field]):NaN;
+    return Number.isInteger(value)&&value>0?value:null;
+  };
+  const metrics=[{id:aId,name:getName(aId),exact:0,error:0,checked:0},{id:bId,name:getName(bId),exact:0,error:0,checked:0}];
+  const detail=actualRows.map(actual=>{
+    const a=getPrediction(aId,actual.driverId),b=getPrediction(bId,actual.driverId),position=Number(actual[field]);
+    [a,b].forEach((prediction,index)=>{
+      if(prediction===null)return;
+      const diff=Math.abs(prediction-position);
+      metrics[index].checked++;
+      metrics[index].error+=diff;
+      if(diff===0)metrics[index].exact++;
+    });
+    const driver=(drivers||[]).find(item=>item.driverId===actual.driverId);
+    return {name:driver?(driver.driver||driver.driverId):actual.driverId,actual:position,a,b,diffA:a===null?null:Math.abs(a-position),diffB:b===null?null:Math.abs(b-position)};
+  });
+  const summary=metrics.map(metric=>({ ...metric,average:metric.checked?metric.error/metric.checked:0}));
+  const scoreA=(scores||[]).find(item=>item.raceId===raceId&&item.playerId===aId);
+  const scoreB=(scores||[]).find(item=>item.raceId===raceId&&item.playerId===bId);
+  const scoreField=field==='qualifyingPosition'?'qualifyingPoints':field==='sprintQualifyingPosition'?'sprintQualifyingPoints':field==='sprintPosition'?'sprintPoints':'racePoints';
+  const pointsA=scoreA?Number(scoreA[scoreField])||0:null,pointsB=scoreB?Number(scoreB[scoreField])||0:null;
+  const best=detail.filter(row=>row.diffA===0||row.diffB===0).slice(0,3);
+  const worst=[...detail].filter(row=>row.diffA!==null||row.diffB!==null).sort((x,y)=>Math.max(y.diffA??-1,y.diffB??-1)-Math.max(x.diffA??-1,x.diffB??-1)).slice(0,3);
+  const label=({qualifyingPosition:'Qualifying',sprintQualifyingPosition:'Sprint qualifying',sprintPosition:'Sprint',racePosition:'Grand Prix'})[field]||field;
+  const metricCards=summary.map((metric,index)=>'<div class="battle-arena-metric"><span>'+escapeHtml(metric.name)+'</span><strong>'+metric.exact+' exact</strong><small>'+metric.checked+' checked · '+(metric.checked?metric.average.toFixed(1):'—')+' avg. places off</small></div>').join('');
+  const rows=detail.map(row=>'<tr><td><strong>'+escapeHtml(row.name)+'</strong></td><td class="number">'+(row.a===null?'—':row.a)+'</td><td class="number">'+(row.b===null?'—':row.b)+'</td><td class="number">'+row.actual+'</td><td class="number">'+(row.diffA===null?'—':row.diffA===0?'<span class="battle-exact">Exact</span>':row.diffA)+'</td><td class="number">'+(row.diffB===null?'—':row.diffB===0?'<span class="battle-exact">Exact</span>':row.diffB)+'</td></tr>').join('');
+  const bestText=best.length?best.map(row=>escapeHtml(row.name)+' ('+(row.diffA===0?escapeHtml(getName(aId)):escapeHtml(getName(bId)))+')').join(' · '):'No exact predictions in this session';
+  const worstText=worst.length?worst.map(row=>escapeHtml(row.name)+' ('+Math.max(row.diffA??-1,row.diffB??-1)+' off)').join(' · '):'No comparable predictions yet';
+  el.innerHTML='<div class="battle-arena-metrics">'+metricCards+'</div>'+
+    '<div class="battle-arena-scoreline"><div><span>'+escapeHtml(getName(aId))+' session points</span><strong>'+(pointsA===null?'Pending':pointsA)+'</strong></div><div class="battle-arena-versus">VS</div><div><span>'+escapeHtml(getName(bId))+' session points</span><strong>'+(pointsB===null?'Pending':pointsB)+'</strong></div></div>'+
+    '<div class="battle-arena-highlights"><div><span>Exact prediction highlights</span><strong>'+bestText+'</strong></div><div><span>Biggest misses</span><strong>'+worstText+'</strong></div></div>'+
+    '<div class="table-wrap"><table class="intel-table"><thead><tr><th>Driver</th><th class="number">'+escapeHtml(getName(aId))+'</th><th class="number">'+escapeHtml(getName(bId))+'</th><th class="number">Actual</th><th class="number">Off</th><th class="number">Off</th></tr></thead><tbody>'+rows+'</tbody></table></div>'+
+    '<p class="intel-note">'+escapeHtml((race?race.race:raceId)+' · '+label+'. Difference is measured in finishing positions; points shown are the existing scored session totals.')+'</p>';
 }
 
 function renderRaceWeekendScorecard(race) {
