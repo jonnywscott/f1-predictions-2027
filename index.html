@@ -6437,23 +6437,53 @@ function renderCompetitionHighlights(rows) {
   });
 
   const wins = {};
+  const podiums = {};
   let biggest = null;
-  Object.values(raceGroups).forEach(group => {
+  let streakLeader = null;
+  let currentStreaks = {};
+  let longestStreaks = {};
+
+  const scoredRaces = races.filter(race => raceGroups[race.raceId]);
+  scoredRaces.forEach(race => {
+    const group = raceGroups[race.raceId];
     const top = Math.max(...group.map(s => Number(s.totalPoints) || 0));
-    group.filter(s => (Number(s.totalPoints) || 0) === top).forEach(s => {
+    const winners = group.filter(s => (Number(s.totalPoints) || 0) === top);
+    winners.forEach(s => {
       wins[s.playerId] = (wins[s.playerId] || 0) + 1;
+      currentStreaks[s.playerId] = (currentStreaks[s.playerId] || 0) + 1;
+      longestStreaks[s.playerId] = Math.max(longestStreaks[s.playerId] || 0, currentStreaks[s.playerId]);
     });
+
     group.forEach(s => {
       const points = Number(s.totalPoints) || 0;
       if (!biggest || points > biggest.points) biggest = { playerId: s.playerId, playerName: s.playerName || s.playerId, points, raceId: s.raceId };
     });
+
+    const ranked = [...group].sort((a,b) => (Number(b.totalPoints) || 0) - (Number(a.totalPoints) || 0));
+    const thirdPlacePoints = ranked.length >= 3 ? Number(ranked[2].totalPoints) || 0 : -Infinity;
+    ranked.filter(s => (Number(s.totalPoints) || 0) >= thirdPlacePoints).forEach(s => {
+      podiums[s.playerId] = (podiums[s.playerId] || 0) + 1;
+    });
+
+    const winnerIds = new Set(winners.map(s => s.playerId));
+    Object.keys(currentStreaks).forEach(playerId => {
+      if (!winnerIds.has(playerId)) currentStreaks[playerId] = 0;
+    });
+  });
+
+  Object.keys(longestStreaks).forEach(playerId => {
+    if (!streakLeader || longestStreaks[playerId] > streakLeader.streak) {
+      const player = rows.find(row => row.playerId === playerId);
+      streakLeader = { playerId, playerName: player ? player.playerName : playerId, streak: longestStreaks[playerId] };
+    }
   });
 
   const winLeader = [...rows].sort((a,b) => (wins[b.playerId] || 0) - (wins[a.playerId] || 0) || b.points - a.points)[0];
+  const podiumLeader = [...rows].sort((a,b) => (podiums[b.playerId] || 0) - (podiums[a.playerId] || 0) || b.points - a.points)[0];
   const consistency = [...rows].filter(r => r.rounds >= 2)
     .map(r => ({...r, average: r.points / r.rounds}))
     .sort((a,b) => b.average - a.average || b.points - a.points)[0];
-  const latestRace = races.filter(r => raceGroups[r.raceId]).slice(-1)[0];
+  const latestRace = scoredRaces[scoredRaces.length - 1];
   const latestScores = latestRace ? raceGroups[latestRace.raceId] : [];
   const latestTop = latestScores.length ? Math.max(...latestScores.map(s => Number(s.totalPoints) || 0)) : null;
   const latestWinners = latestScores.filter(s => (Number(s.totalPoints) || 0) === latestTop);
@@ -6464,6 +6494,8 @@ function renderCompetitionHighlights(rows) {
   const cards = [
     {label:'Championship leader', name:rows[0].playerName, detail:rows[0].points + ' championship points'},
     {label:'Most race wins', name:winLeader ? winLeader.playerName : '—', detail:(winLeader ? wins[winLeader.playerId] || 0 : 0) + ' round wins'},
+    {label:'Most podium finishes', name:podiumLeader ? podiumLeader.playerName : '—', detail:(podiumLeader ? podiums[podiumLeader.playerId] || 0 : 0) + ' top-three round finishes'},
+    {label:'Longest winning streak', name:streakLeader ? streakLeader.playerName : '—', detail:streakLeader ? streakLeader.streak + ' consecutive round wins' : 'No scored rounds'},
     {label:'Biggest single-round score', name:biggest ? biggest.playerName : '—', detail:biggest ? biggest.points + ' pts · ' + ((races.find(r=>r.raceId===biggest.raceId)||{}).race || biggest.raceId) : 'No scored rounds'},
     {label:'Best average', name:consistency ? consistency.playerName : 'Awaiting data', detail:consistency ? consistency.average.toFixed(1) + ' pts across ' + consistency.rounds + ' rounds' : 'Requires at least two scored rounds'},
     {label:'Latest round winner', name:latestWinnerText, detail:latestRace ? latestRace.race + (latestWinners.length > 1 ? ' · tied' : '') : 'No scored rounds'}
